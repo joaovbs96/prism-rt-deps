@@ -24,9 +24,13 @@ Build scripts install each component under the build root, and installed text fi
 build prefixes (forward slashes, backslashes, escaped backslashes) with the token named by
 `prefix_token` in `pins.json`, and lists the changed files as `text_fixups` in the group description.
 `fetch_deps.py` replaces the token with the final prefix in exactly those files after extraction. Only
-installed generated files change, never sources. Binaries get no rewrite: ELF files use `$ORIGIN`
-run paths, Mach-O files `@rpath`/`@loader_path`, Windows DLLs resolve inside `bin/`; the checks in
-`tests/consumer/check_prefix.py` and the packager report anything else.
+installed generated files change, never sources. Binaries get no content rewrite: ELF files use
+`$ORIGIN` run paths, Mach-O files `@rpath`/`@loader_path`, Windows DLLs resolve inside `bin/`; the
+checks in `tests/consumer/check_prefix.py` and the packager report anything else. On Linux the
+packager rewrites one thing in the staged copies of ELF files: run path entries that name a
+component prefix under the build root (some upstream projects write their install or link
+directories there whatever `CMAKE_INSTALL_RPATH` says) become the same folder relative to `$ORIGIN`
+in the merged prefix (`deps_lib/elf.py`, with patchelf). The build root itself is left as built.
 
 ## Manifest
 

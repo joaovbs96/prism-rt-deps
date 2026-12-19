@@ -4,7 +4,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from . import archive, manifest, recipes, relocate, scan, stage
+from . import archive, elf, manifest, recipes, relocate, scan, stage
 from .download import hash_file
 
 SYMBOL_PATTERNS = {"windows-x86_64": ["**/*.pdb"], "linux-x86_64": ["**/*.debug"], "macos-arm64": ["**/*.dSYM/**"]}
@@ -31,6 +31,14 @@ def package_group(pins: dict, platform: str, group: str, components: list[Path],
     roots = [str(c) for c in components] + [str(root)] + [str(w) for w in work_dirs]
     fixups = relocate.to_token(staging, files, roots, token)
     problems: list[str] = []
+    if platform.startswith("linux"):
+        # every component under the build root, the linked groups' too: all of a profile's groups
+        # extract into one prefix
+        under_root = [c for c in sorted(Path(root).iterdir()) if c.is_dir()] if Path(root).is_dir() else []
+        runpaths, runpath_problems = elf.relative_runpaths(staging, files, [*components, *under_root])
+        problems += runpath_problems
+        if runpaths:
+            log(f"{len(runpaths)} ELF file(s): build-root run path entries rewritten relative to $ORIGIN")
     problems += [f"forbidden: {f}" for f in scan.forbidden_files(files, pins["forbidden"]["paths"])]
     leftovers = scan.find_leftovers(staging, files, roots)
     if leftovers:

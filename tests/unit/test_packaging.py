@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from _fake import ROOT, make_component, licence_files, write  # noqa: F401
-from deps_lib import archive, group, manifest, pins as pinlib, relocate, scan, stage, recipes
+from deps_lib import archive, elf, group, manifest, pins as pinlib, relocate, scan, stage, recipes
 
 
 class ArchiveTest(unittest.TestCase):
@@ -130,6 +130,30 @@ class ManifestTest(unittest.TestCase):
             self.assertIn("PySide6==6.7.2", reqs)
             with self.assertRaises(FileNotFoundError):
                 recipes.expand("{glob:nothing-*}", ctx)
+
+
+class RunPathTest(unittest.TestCase):
+    ROOTS = ["/b/root/onetbb-2022.2.0", "/b/root/oidn-2.5.1", "/b/root"]
+
+    def test_component_entries_become_origin_relative(self):
+        self.assertEqual(elf.rewrite_entries("lib/libOpenImageDenoise_device_cpu.so.2",
+                                             ["/b/root/oidn-2.5.1/lib", "/b/root/onetbb-2022.2.0/lib"], self.ROOTS),
+                         ["$ORIGIN"])
+        self.assertEqual(elf.rewrite_entries("bin/tool", ["/b/root/onetbb-2022.2.0/lib"], self.ROOTS),
+                         ["$ORIGIN/../lib"])
+        self.assertEqual(elf.rewrite_entries("lib/python/pxr/Usd/_usd.so", ["/b/root/oidn-2.5.1/lib"], self.ROOTS),
+                         ["$ORIGIN/../../.."])
+
+    def test_origin_and_foreign_entries_stay(self):
+        self.assertEqual(elf.rewrite_entries("lib/a.so", ["$ORIGIN", "/b/root/oidn-2.5.1/lib", "/opt/other/lib"],
+                                             self.ROOTS),
+                         ["$ORIGIN", "/opt/other/lib"])
+        self.assertEqual(elf.rewrite_entries("lib/a.so", ["$ORIGIN/../lib64"], self.ROOTS), ["$ORIGIN/../lib64"])
+
+    def test_prefix_of_a_name_is_not_a_component(self):
+        # /b/root/oidn-2.5.10 is not under /b/root/oidn-2.5.1; the build root itself still maps it
+        self.assertEqual(elf.rewrite_entries("lib/a.so", ["/b/root/oidn-2.5.10/lib"], self.ROOTS),
+                         ["$ORIGIN/../oidn-2.5.10/lib"])
 
 
 if __name__ == "__main__":
