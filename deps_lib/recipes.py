@@ -48,8 +48,11 @@ RECIPES: dict[str, dict[str, dict]] = {
         "mdl": {
             "steps": [
                 ["bash", "{scripts}/fetch_clang_linux.sh", "{work}/mdl", "{work}/mdl/tools"],
-                ["bash", "{unix}/build_mdl_sdk.sh", "{work}/mdl", "{root}", "{glob:image-deps-*}",
-                 "{glob:{work}/mdl/tools/clang-*/bin/clang}", "{jobs}"],
+                # Make: the SDK's rules with several outputs and a depfile need Ninja 1.10; the
+                # manylinux_2_28 image has 1.8.
+                {"argv": ["bash", "{unix}/build_mdl_sdk.sh", "{work}/mdl", "{root}", "{glob:image-deps-*}",
+                          "{glob:{work}/mdl/tools/clang-*/bin/clang}", "{jobs}"],
+                 "env": {"CMAKE_GENERATOR": "Unix Makefiles"}},
             ],
             "components": ["mdl-sdk-*"],
         },
