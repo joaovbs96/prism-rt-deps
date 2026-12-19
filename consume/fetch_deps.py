@@ -84,7 +84,7 @@ def http_get(url: str, dest: Path, *, attempts: int = 5, base_delay: float = 2.0
     for attempt in range(1, attempts + 1):
         try:
             offset = part.stat().st_size if part.exists() else 0
-            request = urllib.request.Request(url, headers={"User-Agent": "prismrt-deps-fetch"})
+            request = urllib.request.Request(url, headers={"User-Agent": "prism-rt-deps-fetch"})
             if offset:
                 request.add_header("Range", f"bytes={offset}-")
             response = (opener or urllib.request.urlopen)(request, timeout=timeout)
@@ -161,7 +161,7 @@ def prefix_intact(prefix: Path, manifest_sha256: str) -> bool:
     stamp = prefix / ".complete"
     if not stamp.exists() or stamp.read_text(encoding="utf-8").strip() != manifest_sha256:
         return False
-    descriptions = [p for p in (prefix / "share" / "prismrt-deps").glob("*.json") if p.name != "manifest.json"]
+    descriptions = [p for p in (prefix / "share" / "prism-rt-deps").glob("*.json") if p.name != "manifest.json"]
     if not descriptions:
         return False
     for path in descriptions:
@@ -243,8 +243,8 @@ def extract_groups(groups: list[str], archives: dict[str, Path], target: Path, f
                     raise FetchError(f"{archives[group].name}: {name} is already in the prefix (groups overlap)")
             seen.update(names)
             tar.extractall(target, members=members, filter="data")
-        descriptions[group] = json.loads((target / "share" / "prismrt-deps" / f"{group}.json").read_text(encoding="utf-8"))
-        expected = set(descriptions[group]["files"]) | {f"share/prismrt-deps/{group}.json"}
+        descriptions[group] = json.loads((target / "share" / "prism-rt-deps" / f"{group}.json").read_text(encoding="utf-8"))
+        expected = set(descriptions[group]["files"]) | {f"share/prism-rt-deps/{group}.json"}
         extra, lacking = set(names) - expected, expected - set(names)
         if extra or lacking:
             raise FetchError(f"{group}: the archive and its own file list differ ({len(extra)} extra, {len(lacking)} missing)")
@@ -348,10 +348,10 @@ def _fetch_locked(profile, repo_root, cache, store, prefix, stack, repository, p
     descriptions = extract_groups(groups, archives, tmp, prefix, manifest["prefix_token"])
     for group, doc in descriptions.items():
         a = assets[group]
-        listed = sorted(doc["files"] + [f"share/prismrt-deps/{group}.json"])
+        listed = sorted(doc["files"] + [f"share/prism-rt-deps/{group}.json"])
         if len(listed) != a["file_count"] or hashlib.sha256("\n".join(listed).encode()).hexdigest() != a["file_list_sha256"]:
             raise FetchError(f"{group}: the file list inside the archive differs from the manifest")
-    (tmp / "share" / "prismrt-deps" / "manifest.json").write_bytes(manifest_bytes)
+    (tmp / "share" / "prism-rt-deps" / "manifest.json").write_bytes(manifest_bytes)
     (tmp / "prism-deps.cmake").write_text(cmake_cache_file(prefix, groups, manifest, platform, tmp), encoding="utf-8", newline="\n")
     (tmp / ".complete").write_text(manifest_hash + "\n", encoding="utf-8")
     if prefix.exists():

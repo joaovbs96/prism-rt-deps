@@ -60,8 +60,8 @@ def package_group(pins: dict, platform: str, group: str, components: list[Path],
     description = manifest.group_description(pins["stack"], platform, group, packages, binaries, fixups,
                                              {"python": pins["python"]["linux_package"]["cpython"]["version"]}
                                              if group == "usd-py312" and platform.startswith("linux") else None)
-    description_path = f"share/prismrt-deps/{group}.json"
-    (staging / "share" / "prismrt-deps").mkdir(parents=True, exist_ok=True)
+    description_path = f"share/prism-rt-deps/{group}.json"
+    (staging / "share" / "prism-rt-deps").mkdir(parents=True, exist_ok=True)
     manifest.dump(description, staging / description_path)
     binaries = sorted(binaries + [description_path])
     if problems:

@@ -1,4 +1,4 @@
-# prismrt-deps
+# prism-rt-deps
 
 Prebuilt, versioned builds of the third-party libraries PrismRT links, and the scripts that make them.
 Every library is built from its stock upstream sources (no patches, forks or overlays). A release is
@@ -61,7 +61,7 @@ A consumer asks for a profile; a profile is a list of groups.
 Besides the groups a release carries `*-symbols` archives (debug symbols), `sources` (every upstream
 source archive as hashed in `pins.json`), `build-inputs-<platform>` (compilers and prebuilt tools the
 builds use and the archives do not contain), `manifest.json`, `SHA256SUMS` and `sbom.spdx.json`. Asset
-names are `prismrt-deps-stack-<N>-<platform>-<group>.tar.xz`.
+names are `prism-rt-deps-stack-<N>-<platform>-<group>.tar.xz`.
 
 ## Platforms
 

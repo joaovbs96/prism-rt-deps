@@ -68,7 +68,7 @@ def mirror(pins: dict, platform_names: list[str], out_dir: Path, epoch: int, log
                     if platform in platform_names:
                         buckets.setdefault(f"build-inputs-{platform}", []).append((s["name"], target))
         for bucket, items in buckets.items():
-            name = f"prismrt-deps-stack-{pins['stack']}-{bucket}.tar.xz"
+            name = f"prism-rt-deps-stack-{pins['stack']}-{bucket}.tar.xz"
             path = out_dir / name
             with tarfile.open(path, "w:xz", preset=1) as tar:
                 for label, file in sorted(items):

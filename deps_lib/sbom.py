@@ -45,9 +45,9 @@ def make_sbom(pins: dict, manifest: dict, created: str) -> dict:
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
-        "name": f"prismrt-deps-{stack}",
+        "name": f"prism-rt-deps-{stack}",
         "documentNamespace": f"https://github.com/{pins['repository']}/releases/{stack}/sbom",
-        "creationInfo": {"created": created, "creators": ["Tool: prismrt-deps package.py"]},
+        "creationInfo": {"created": created, "creators": ["Tool: prism-rt-deps package.py"]},
         "packages": packages,
         "relationships": relationships,
     }

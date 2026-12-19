@@ -83,7 +83,7 @@ class GroupTest(unittest.TestCase):
             self.assertEqual(record["text_fixups"], 1)
             names = archive.extract_tar_xz(tmp / "out" / "linux-x86_64" / record["file"], tmp / "x")
             self.assertNotIn("lib/python3.12/site-packages/PySide6/QtCore.so", names)
-            self.assertIn("share/prismrt-deps/usd-py312.json", names)
+            self.assertIn("share/prism-rt-deps/usd-py312.json", names)
 
     def test_forbidden_file_stops_packaging(self):
         pins = pinlib.load_pins()
@@ -106,7 +106,7 @@ class GroupTest(unittest.TestCase):
 
 class ManifestTest(unittest.TestCase):
     def test_disjoint_check(self):
-        lists = {"base": ["a", "share/prismrt-deps/base.json"], "mdl": ["a", "share/prismrt-deps/mdl.json"]}
+        lists = {"base": ["a", "share/prism-rt-deps/base.json"], "mdl": ["a", "share/prism-rt-deps/mdl.json"]}
         errors = manifest.check_disjoint(lists, {"full": ["base", "mdl"]})
         self.assertEqual(len(errors), 1)
 

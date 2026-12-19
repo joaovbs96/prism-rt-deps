@@ -73,8 +73,8 @@ The release title lists the headline versions (`python package.py title`).
 ## Verifying a release
 
 ```
-gh attestation verify <file> --repo <owner>/prismrt-deps \
-    --signer-workflow <owner>/prismrt-deps/.github/workflows/release.yml
+gh attestation verify <file> --repo <owner>/prism-rt-deps \
+    --signer-workflow <owner>/prism-rt-deps/.github/workflows/release.yml
 gh release verify-asset stack-<N> <file>
 python package.py verify --dir <folder with all assets>
 ```

@@ -25,7 +25,7 @@ class DownloadError(RuntimeError):
 
 
 def _open(url: str, offset: int, timeout: float):
-    request = urllib.request.Request(url, headers={"User-Agent": "prismrt-deps"})
+    request = urllib.request.Request(url, headers={"User-Agent": "prism-rt-deps"})
     if offset:
         request.add_header("Range", f"bytes={offset}-")
     return urllib.request.urlopen(request, timeout=timeout)

@@ -13,12 +13,12 @@ def file_list_hash(files: list[str]) -> str:
 
 
 def archive_name(stack: int, platform: str, group: str) -> str:
-    return f"prismrt-deps-stack-{stack}-{platform}-{group}.tar.xz"
+    return f"prism-rt-deps-stack-{stack}-{platform}-{group}.tar.xz"
 
 
 def group_description(stack: int, platform: str, group: str, packages: list[dict], files: list[str],
                       text_fixups: list[str], extra: dict | None = None) -> dict:
-    """What a group carries about itself under share/prismrt-deps/<group>.json (no hashes: the
+    """What a group carries about itself under share/prism-rt-deps/<group>.json (no hashes: the
     archive cannot hold its own)."""
     doc = {"schema": SCHEMA, "stack": stack, "platform": platform, "group": group,
            "packages": packages, "text_fixups": sorted(text_fixups), "files": sorted(files)}
@@ -94,7 +94,7 @@ def check_disjoint(file_lists: dict[str, list[str]], profiles: dict[str, list[st
         seen: dict[str, str] = {}
         for group in members:
             for f in file_lists.get(group, []):
-                if f.startswith("share/prismrt-deps/"):
+                if f.startswith("share/prism-rt-deps/"):
                     continue
                 if f in seen:
                     errors.append(f"profile {profile}: {f} is in {seen[f]} and {group}")

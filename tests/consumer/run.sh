@@ -6,8 +6,8 @@ prefix=$1
 here=$(cd "$(dirname "$0")" && pwd)
 python "$here/check_prefix.py" "$prefix"
 usd=ON; mdl=ON
-[ -f "$prefix/share/prismrt-deps/usd-py312.json" ] || [ -f "$prefix/share/prismrt-deps/usd-nopy.json" ] || usd=OFF
-[ -f "$prefix/share/prismrt-deps/mdl.json" ] || mdl=OFF
+[ -f "$prefix/share/prism-rt-deps/usd-py312.json" ] || [ -f "$prefix/share/prism-rt-deps/usd-nopy.json" ] || usd=OFF
+[ -f "$prefix/share/prism-rt-deps/mdl.json" ] || mdl=OFF
 build=$(mktemp -d)
 cmake -S "$here" -B "$build" -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_TYPE=Release -DCONSUMER_USD=$usd -DCONSUMER_MDL=$mdl
 cmake --build "$build" --config Release

@@ -22,10 +22,10 @@ def main() -> int:
     token = pins["prefix_token"]
     files = archive.list_files(prefix)
     problems = []
-    descriptions = sorted((prefix / "share" / "prismrt-deps").glob("*.json"))
+    descriptions = sorted((prefix / "share" / "prism-rt-deps").glob("*.json"))
     groups = [p for p in descriptions if p.name != "manifest.json"]
     if not groups:
-        problems.append("no group descriptions under share/prismrt-deps")
+        problems.append("no group descriptions under share/prism-rt-deps")
     for path in groups:
         doc = json.loads(path.read_text(encoding="utf-8"))
         for rel in doc["text_fixups"]:

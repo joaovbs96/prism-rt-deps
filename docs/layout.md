@@ -11,8 +11,8 @@ checks that the file lists of every profile are disjoint and `fetch_deps.py` ref
   lib/cmake/ lib/pkgconfig/     CMake and pkg-config packages (relocated, see below)
   libraries/                    MaterialX data libraries (usd groups)
   share/licenses/<package>/     licence and notice files of every package
-  share/prismrt-deps/<group>.json   what the group carries about itself
-  share/prismrt-deps/manifest.json  the release manifest (written by fetch_deps.py)
+  share/prism-rt-deps/<group>.json   what the group carries about itself
+  share/prism-rt-deps/manifest.json  the release manifest (written by fetch_deps.py)
   prism-deps.cmake              CMake initial-cache file (written by fetch_deps.py)
   .complete                     stamp: the extraction finished for this manifest
 ```
@@ -35,7 +35,7 @@ SHA-256, size, file count, hash of its sorted file list, packages, the groups it
 with, plus the profiles, the toolchain and the floors for consumers, and every upstream package with
 its source URL, hash and licence. Groups only link groups of the same release.
 
-Each group archive carries `share/prismrt-deps/<group>.json` ([schema](../schema/group.schema.json)),
+Each group archive carries `share/prism-rt-deps/<group>.json` ([schema](../schema/group.schema.json)),
 without hashes (an archive cannot hold its own).
 
 ## Redistribution

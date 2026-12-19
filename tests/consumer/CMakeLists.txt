@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(prismrt_deps_consumer CXX)
+project(prism_rt_deps_consumer CXX)
 
 # Configure with -DCMAKE_PREFIX_PATH=<prefix> only (the prefix of fetch_deps.py), on a prefix that was
 # moved: this proves the installed CMake packages carry no build-machine paths.

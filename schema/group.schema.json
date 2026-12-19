@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "prismrt-deps group description (share/prismrt-deps/<group>.json inside each archive)",
+  "title": "prism-rt-deps group description (share/prism-rt-deps/<group>.json inside each archive)",
   "type": "object",
   "required": ["schema", "stack", "platform", "group", "packages", "text_fixups", "files"],
   "properties": {
