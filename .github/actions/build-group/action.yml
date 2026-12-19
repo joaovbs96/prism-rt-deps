@@ -1,0 +1,122 @@
+name: Build one dependency group
+description: Builds a group with build.py (cache-aware), uploads its archives, and for the base group its build root.
+
+inputs:
+  platform:
+    description: windows-x86_64, linux-x86_64 or macos-arm64
+    required: true
+  group:
+    description: Group name from pins.json
+    required: true
+  cache:
+    description: Restore and save the group's cache ("true" or "false"; releases use "false")
+    default: "false"
+  strict-licences:
+    description: Fail when a package has no share/licenses folder
+    default: "false"
+  jobs:
+    description: Parallel build jobs (0 = number of cores)
+    default: "0"
+
+runs:
+  using: composite
+  steps:
+    - name: Python on the manylinux image
+      if: runner.os == 'Linux'
+      shell: bash
+      run: echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
+
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      if: runner.os != 'Linux'
+      with:
+        python-version: "3.12.16"
+
+    - name: Visual Studio environment
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: ./ci/msvc_env.ps1
+
+    - name: Work folders and the cache key
+      id: setup
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        GROUP: ${{ inputs.group }}
+      run: |
+        python build.py validate-pins
+        echo "key=$(python build.py cache-key --platform "$PLATFORM" --group "$GROUP")" >> "$GITHUB_OUTPUT"
+        if [ "$GROUP" = base ]; then
+          printf 'paths<<EOF\nbuild/out/%s\nbuild/root\nEOF\n' "$PLATFORM" >> "$GITHUB_OUTPUT"
+        else
+          printf 'paths<<EOF\nbuild/out/%s\nEOF\n' "$PLATFORM" >> "$GITHUB_OUTPUT"
+        fi
+        mkdir -p build/root build/out build/work
+
+    - name: Restore the cache
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.setup.outputs.paths }}
+        key: ${{ steps.setup.outputs.key }}
+
+    - name: Build root of the base group
+      if: inputs.group != 'base' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: root-${{ inputs.platform }}
+        path: build/root
+
+    - name: Build
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        GROUP: ${{ inputs.group }}
+        JOBS: ${{ inputs.jobs }}
+        STRICT: ${{ inputs.strict-licences }}
+      run: |
+        if [ "$GROUP" = base ]; then
+          mkdir -p "build/out/$PLATFORM"
+          python ci/toolchain.py "$PLATFORM" "build/out/$PLATFORM/toolchain.json"
+        fi
+        jobs=$JOBS
+        [ "$jobs" != 0 ] || jobs=$(python -c "import os; print(os.cpu_count() or 2)")
+        extra=()
+        [ "$STRICT" != true ] || extra+=(--strict-licences)
+        export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+        python build.py build --platform "$PLATFORM" --group "$GROUP" --work build/work --root build/root \
+          --out build/out --jobs "$jobs" "${extra[@]}"
+
+    - name: Save the cache
+      if: inputs.cache == 'true' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.setup.outputs.paths }}
+        key: ${{ steps.setup.outputs.key }}
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: assets-${{ inputs.platform }}-${{ inputs.group }}
+        path: build/out/${{ inputs.platform }}
+        retention-days: 14
+        if-no-files-found: error
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: inputs.group == 'base'
+      with:
+        name: root-${{ inputs.platform }}
+        path: build/root
+        retention-days: 2
+        compression-level: 1
+        if-no-files-found: error
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: failure()
+      with:
+        name: logs-${{ inputs.platform }}-${{ inputs.group }}
+        path: |
+          build/work/**/*.log
+          build/work/**/CMakeError.log
+        retention-days: 7
+        if-no-files-found: ignore

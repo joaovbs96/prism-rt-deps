@@ -1,0 +1,429 @@
+{
+  "_comment": "The single list of dependency versions, source URLs and hashes of the stack. Section names follow what the build scripts under scripts/ read. Edit it as described in docs/bumping.md; build.py validate-pins checks it.",
+  "schema": 1,
+  "stack": 1,
+  "repository": "joaovbs96/prismrt-deps",
+  "prefix_token": "@@PRISMRT_DEPS_PREFIX@@",
+  "platforms": {
+    "windows-x86_64": {
+      "runner": "windows-2022",
+      "msvc_toolset": "v143",
+      "symbols": "pdb",
+      "unavailable_groups": [
+        "usd-nopy"
+      ]
+    },
+    "linux-x86_64": {
+      "container": "quay.io/pypa/manylinux_2_28_x86_64@sha256:a68affc83eb85ea2d53c3ae9a72166148da53633b0a0e78b09b4ada08d958f5e",
+      "glibc": "2.28",
+      "platform_tag": "manylinux_2_28",
+      "symbols": "debuglink",
+      "unavailable_groups": []
+    },
+    "macos-arm64": {
+      "runner": "macos-26",
+      "deployment_target": "14.0",
+      "xcode": "26.6",
+      "symbols": "dsym",
+      "unavailable_groups": [
+        "usd-nopy"
+      ]
+    },
+    "_comment": "unavailable_groups: groups with no build recipe on that platform yet; the profiles that contain them are not published for it."
+  },
+  "groups": {
+    "base": {
+      "description": "oneTBB, the image libraries, Embree, OIDN",
+      "links": [],
+      "conflicts": []
+    },
+    "usd-py312": {
+      "description": "CPython, OpenSubdiv, MaterialX, OpenUSD with Python, imaging and usdview",
+      "links": [
+        "base"
+      ],
+      "conflicts": [
+        "usd-nopy"
+      ],
+      "exclude": [
+        "**/site-packages/PySide6*/**",
+        "**/site-packages/shiboken6*/**",
+        "**/site-packages/OpenGL*/**",
+        "**/site-packages/PyOpenGL*/**",
+        "**/site-packages/numpy*/**"
+      ]
+    },
+    "usd-nopy": {
+      "description": "OpenSubdiv, MaterialX, OpenUSD without Python, GL and usdview",
+      "links": [
+        "base"
+      ],
+      "conflicts": [
+        "usd-py312"
+      ]
+    },
+    "mdl": {
+      "description": "MDL SDK built without CUDA",
+      "links": [
+        "base"
+      ],
+      "conflicts": []
+    },
+    "tools": {
+      "description": "DXC (Linux), SPIRV-Cross (macOS); empty on Windows",
+      "links": [],
+      "conflicts": []
+    }
+  },
+  "profiles": {
+    "full": [
+      "base",
+      "usd-py312",
+      "mdl",
+      "tools"
+    ],
+    "wheel": [
+      "base",
+      "usd-nopy",
+      "mdl",
+      "tools"
+    ],
+    "usd-plugins": [
+      "base",
+      "usd-nopy"
+    ]
+  },
+  "limits": {
+    "max_asset_bytes": 1992294400
+  },
+  "forbidden": {
+    "_comment": "Glob patterns (matched against prefix-relative paths, lower case) that must not appear in any group: proprietary or build-only components.",
+    "paths": [
+      "**/libmetalirconverter*",
+      "**/metalirconverter*",
+      "**/nvcuda*",
+      "**/vulkan-1.dll",
+      "**/libvulkan.so*",
+      "include/boost/**",
+      "**/bin/ispc*",
+      "**/clang+llvm*/**"
+    ]
+  },
+  "openusd": {
+    "version": "26.08",
+    "tag": "v26.08",
+    "repository": "PixarAnimationStudios/OpenUSD",
+    "commit": "ee47c679abde5b467a7b6a41f3b2285564a4222e",
+    "source_sha512": "82f7bb4f77b295be79cd36f591f242276d36c0d589b0fca383344c27e70daf7e29151bf587528bb2fc2b2a8b974387a253993ace3caf5f79ae70f9ebbc71cf1a"
+  },
+  "materialx": {
+    "version": "1.39.5",
+    "tag": "v1.39.5",
+    "repository": "AcademySoftwareFoundation/MaterialX",
+    "commit": "7b64921ef1d42f2d57871e9d2c43dc11f041f26b",
+    "source_sha512": "a9af568dd2918a2679de1727295178a3155cb63a1b1a58eec0ff2bf804031e716918c036546916cfdab2ef1fcbe3cc2edc34037a082f7a50f0c6852236b8e449"
+  },
+  "opensubdiv": {
+    "version": "3.6.1",
+    "tag": "v3_6_1",
+    "repository": "PixarAnimationStudios/OpenSubdiv",
+    "commit": "f26d0dedeaf846ea321865a527bb4489691c2f04",
+    "source_sha512": "afc30951642d978c7fd82549f0b03eae7dbf4f28642cf7e42e4a09ac550e111555c391f21dee239d5ee5522b758038d2cc7553fe2db818dad6dcf2ab5fd22358"
+  },
+  "onetbb": {
+    "version": "2022.2.0",
+    "tag": "v2022.2.0",
+    "repository": "uxlfoundation/oneTBB",
+    "windows_sha512": "0d61bc0eb18dea6d1a6bd7d4c8959f7ca24e895d5b33d6993a9601be021c3e2e77e006d7919b8e83fe07ba0bd93b39666f632f84624b90fd15b9556bcd382bb9",
+    "source_sha512": "d87c67514ca17c9769910194a8fac912e183952ad5c408dbceb48edc8aef13375df3d4c9120a7366206c8ab72699ed953df65c11c261e19d8e9d273c73d073f3",
+    "_comment": "windows_sha512: the binary release zip; source_sha512: the source archive of tag."
+  },
+  "embree": {
+    "version": "4.4.0",
+    "tag": "v4.4.0",
+    "repository": "RenderKit/embree",
+    "windows_sha512": "50340c8739e5c1576a8550954977fe641f7d14f607cf5c4cb15534810b660508d9b401bef33d66042cb46473391c0817c0026f7182872bee9d8e6ec2b8049213",
+    "source_sha512": "5e77a033192ade6562b50d32c806c6a467580722898ca52ccfe002b51279314055e9c0e6c969651b0d03716d04ab249301340cd2790556a0dbfb8c296e8f0574",
+    "_comment": "windows_sha512: the binary release zip; source_sha512: the source archive of tag.",
+    "windows_repository": "embree/embree"
+  },
+  "oidn": {
+    "_comment": "Built from source against onetbb: on Windows with the CPU device only (scripts/windows/build_oidn.ps1), on macOS with the CPU and Metal devices (scripts/macos/build_oidn_macos.sh), on Linux with the CPU device (scripts/linux/build_tbb_embree_oidn_linux.sh). ispc_sha256 is the Windows ISPC zip, ispc_macos_sha256 the macOS universal tarball, ispc_linux_sha256 the Linux x86_64 tarball.",
+    "version": "2.5.1",
+    "tag": "v2.5.1",
+    "source_sha256": "E71FD043A70F1CC80E301D1B90DF6C1F536098C4DD94BAA612742F6DB3369C36",
+    "ispc": "1.30.0",
+    "ispc_sha256": "E126A78FD15F12475BAC6204F2536B3986E07973127E4F8E7336C3D304C4A69F",
+    "ispc_macos_sha256": "4A45B95D9CD590ACBDCD158D287F9398D4A1961461E9456BDA09181E7B34912E",
+    "ispc_linux_sha256": "63E7D61037849FA1ED644F0398D21740EE9F880B9BF81F017C65EEBE1D42C02B"
+  },
+  "mdl_sdk": {
+    "version": "2026.0.2",
+    "tag": "2026.0.2",
+    "build": "391700.2276",
+    "clang": "12.0.1",
+    "clang_linux": {
+      "_comment": "LLVM's release archive of clang (scripts/linux/fetch_clang_linux.sh), from https://github.com/llvm/llvm-project/releases/download/llvmorg-<clang>/<archive>, checked against sha512.",
+      "archive": "clang+llvm-12.0.1-x86_64-linux-gnu-ubuntu-16.04.tar.xz",
+      "sha512": "6f1eb4ef9885ea7ce56581000e42595f72be37901c213377c8716d160b84441fd017a0a062b188e574a6873b320d3bf2c850beb9822cf4c0025c543effb37a00"
+    },
+    "clang_macos": {
+      "_comment": "LLVM's macOS release archive of clang (scripts/macos/fetch_clang_macos.sh), from https://github.com/llvm/llvm-project/releases/download/llvmorg-<version>/<archive>, checked against sha512. LLVM 12 has no 12.0.1 or arm64 macOS archive: this x86_64 one runs under Rosetta 2.",
+      "version": "12.0.0",
+      "archive": "clang+llvm-12.0.0-x86_64-apple-darwin.tar.xz",
+      "sha512": "2e74791425c12dacc201c5cfc38be7abe0ac670ddb079e75d477bf3f78d1dad442d1b4c819d67e0ba51c4474d8b7a726d4c50b7ad69d536e30edc38d1dce78b8"
+    },
+    "boost": {
+      "_comment": "Headers for the SDK's build (scripts/unix/build_mdl_sdk.sh, scripts/windows/build_mdl_sdk.ps1): the CMake release archive https://github.com/boostorg/boost/releases/download/<release>/<release>-cmake.tar.xz (the .zip on Windows), checked against sha512 (sha512_zip on Windows).",
+      "version": "1.91.0",
+      "release": "boost-1.91.0-1",
+      "sha512": "202071fa6a7c92b7a81b30cce6161f9d71642d5206768d3ef53ffa2e77149b7f78f5a355282dab8bf04990d954e4300fea3bc9b33e3d04221f6375a6f444c74d",
+      "sha512_zip": "d1ad5ca625a4ac783ae699ee5185873727dd4b4510ebbe18001f0d226b62ba26a8c1c31595a8aafb66558f41ef3cc60b18b867044fb3ee87d41f0b9bebde87ec"
+    },
+    "repository": "NVIDIA/MDL-SDK",
+    "commit": "1b9592c1b086b691b44d1a30eee4827d1ff55b8c"
+  },
+  "python": {
+    "version": "3.12",
+    "packages": {
+      "PySide6": "6.7.2",
+      "PyOpenGL": "3.1.7",
+      "numpy": "2.2.6",
+      "opencolorio": "2.6.0",
+      "pytest": "9.1.1"
+    },
+    "linux_package": {
+      "_comment": "The private Python of the Linux usdview stack (scripts/linux/build_python_linux.sh, the manylinux image): cpython is the python.org source archive https://www.python.org/ftp/python/<version>/<archive>, checked against the SHA-256 python.org publishes; wheels are the PyPI files installed into it (the versions of packages, for CPython <python.version> on manylinux x86_64), each checked against the SHA-256 PyPI publishes.",
+      "cpython": {
+        "version": "3.12.16",
+        "archive": "Python-3.12.16.tar.xz",
+        "sha256": "b5796915dc45ff745cfb4e990a7e7c93d6f546328a102ce31448d69ebc37575c"
+      },
+      "wheels": [
+        {
+          "name": "PySide6",
+          "version": "6.7.2",
+          "file": "PySide6-6.7.2-cp39-abi3-manylinux_2_28_x86_64.whl",
+          "sha256": "15e7696a09072ee977f6e6179ab1e48184953df8417bcaa83cfadf0b79747242"
+        },
+        {
+          "name": "PySide6_Essentials",
+          "version": "6.7.2",
+          "file": "PySide6_Essentials-6.7.2-cp39-abi3-manylinux_2_28_x86_64.whl",
+          "sha256": "a1a4c09f1e916b9cfe53151fe4a503a6acb1f6621ba28204d1bfe636f80d6780"
+        },
+        {
+          "name": "shiboken6",
+          "version": "6.7.2",
+          "file": "shiboken6-6.7.2-cp39-abi3-manylinux_2_28_x86_64.whl",
+          "sha256": "70e80737b27cd5d83504b373013b55e70462bd4a27217d919ff9a83958731990"
+        },
+        {
+          "name": "PyOpenGL",
+          "version": "3.1.7",
+          "file": "PyOpenGL-3.1.7-py3-none-any.whl",
+          "sha256": "a6ab19cf290df6101aaf7470843a9c46207789855746399d0af92521a0a92b7a"
+        },
+        {
+          "name": "numpy",
+          "version": "2.2.6",
+          "file": "numpy-2.2.6-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "sha256": "fd83c01228a688733f1ded5201c678f0c53ecc1006ffbc404db9f7a899ac6249"
+        }
+      ]
+    },
+    "macos_package": {
+      "_comment": "The relocatable Python of the macOS usdview stack (scripts/macos/fetch_python_macos.sh): python-build-standalone's install_only archive https://github.com/astral-sh/python-build-standalone/releases/download/<release>/<archive>, checked against the SHA-256 the release publishes.",
+      "release": "20261211",
+      "cpython": "3.12.16",
+      "archive": "cpython-3.12.16+20261211-aarch64-apple-darwin-install_only.tar.gz",
+      "sha256": "d23c2f686408b109ed02e3ad3aa23cbd7dcc2da2cc98b52a7992f1b368a74d97"
+    },
+    "_comment": "Build inputs only: the CPython of the usd-py312 group and the pip modules OpenUSD's usdview needs at build time. The modules are not shipped (group usd-py312 excludes them)."
+  },
+  "dxc": {
+    "_comment": "The DirectXShaderCompiler commit vulkan_sdk's DXC is built from (LunarG's vulkansdk script), for builds from source where the SDK's binaries do not run (scripts/linux/build_dxc_linux.sh, the manylinux image).",
+    "repository": "microsoft/DirectXShaderCompiler",
+    "commit": "8f5595872e158796195d1b5526761b5a4216bf40"
+  },
+  "spirv_cross": {
+    "_comment": "Stock KhronosGroup SPIRV-Cross at the vulkan_sdk tag: the Metal device's SPIR-V to MSL translation, linked statically (core, glsl, msl). macOS builds the source archive of tag (scripts/macos/build_spirv_cross_macos.sh), whose SHA-512 is source_sha512; without that prefix CMake falls back to the Vulkan SDK's static libraries.",
+    "version": "1.4.321.0",
+    "tag": "vulkan-sdk-1.4.321.0",
+    "repository": "KhronosGroup/SPIRV-Cross",
+    "source_sha512": "0c1fe48e73060df131658b18558e748ab5a64acdc0461f60b8d2af7c9b6043e2780abfd9ad844517149576b37a7ad7022b7aa1bc82fbcdcab7fee933e4f7940d"
+  },
+  "image_deps": {
+    "_comment": "OpenImageIO, OpenColorIO, libktx and the image libraries they read, built from stock upstream sources without patches (scripts/linux/build_image_deps_linux.sh, scripts/macos/build_image_deps_macos.sh, scripts/windows/build_image_deps_windows.ps1), in build order. Each source is the archive of ref in repository on GitHub (or host); sha512 is that archive's. subdir: the source directory inside the archive. Builds find the prefix through CMAKE_PREFIX_PATH.",
+    "packages": [
+      {
+        "name": "zlib",
+        "version": "1.3.2",
+        "repository": "madler/zlib",
+        "ref": "v1.3.2",
+        "sha512": "16fea4df307a68cf0035858abe2fd550250618a97590e202037acd18a666f57afc10f8836cbbd472d54a0e76539d0e558cb26f059d53de52ff90634bbf4f47d4"
+      },
+      {
+        "name": "libdeflate",
+        "version": "1.26",
+        "repository": "ebiggers/libdeflate",
+        "ref": "v1.26",
+        "sha512": "06605eabce8635b82e03863c87b515696d08b8a1fc36b746b44b660989613d2ebd6ca1bb13dd0f88244846894dbf5a15169dd443c34dcda64e960fdbd08a8d3b"
+      },
+      {
+        "name": "zstd",
+        "version": "1.5.7",
+        "repository": "facebook/zstd",
+        "ref": "v1.5.7",
+        "subdir": "build/cmake",
+        "sha512": "26e441267305f6e58080460f96ab98645219a90d290a533410b1b0b1d2f870721c95f8384e342ee647c5e968385a5b7e30c2d04340c37f59b3e6d86762c3260c"
+      },
+      {
+        "name": "imath",
+        "version": "3.2.3",
+        "repository": "AcademySoftwareFoundation/Imath",
+        "ref": "v3.2.3",
+        "sha512": "a89556f178de90e4b3d62b4d3b34f3d3eb6d511c24f70e2c066e15dac1bf0e89908c486d195b0bc2da00292aee800376f8a241b83253c33688dfd85a048a252f"
+      },
+      {
+        "name": "openjph",
+        "version": "0.32.0",
+        "repository": "aous72/OpenJPH",
+        "ref": "0.32.0",
+        "sha512": "4207570b05deef8e46ca6d8b2dba0d5fd4a02e3bed8ddcc5d950b4404368505d918a6047c716143a56cd38e8e778f62c046b6472d7ff8bc0a71a2ab694bfdd07"
+      },
+      {
+        "name": "openexr",
+        "version": "3.5.2",
+        "repository": "AcademySoftwareFoundation/openexr",
+        "ref": "v3.5.2",
+        "sha512": "4dba9cfb65a6bb98c10d9019b3b1e007c6ad751c8faac3df5e8b08e02c8a0ba6355fe35c25d0b175a91a7bdeb125d138cc87ab621f21cbf4050aad9b5391feab"
+      },
+      {
+        "name": "libjpeg-turbo",
+        "version": "3.2.0",
+        "repository": "libjpeg-turbo/libjpeg-turbo",
+        "ref": "3.2.0",
+        "sha512": "1ce063e9e126d55019385da3a6ff4521a9a3958edeab15e2465ae3435026dac6e598277eea066173ada47da37159d0f7812b2227869c10dd141dcfe2ddeab720"
+      },
+      {
+        "name": "libpng",
+        "version": "1.6.59",
+        "repository": "pnggroup/libpng",
+        "ref": "v1.6.59",
+        "sha512": "2d753e764846a0a75a10f2a00c6f4ae23d2ae37237c69d59d5e619da3f143d59f4ea9ce29c1fb39435df1cef77877c83b042a2275934c353a6603061da2d2dd9"
+      },
+      {
+        "name": "libwebp",
+        "version": "1.6.0",
+        "repository": "webmproject/libwebp",
+        "ref": "v1.6.0",
+        "sha512": "298e0ad4c09392213baf5abb69d330c6203b618800073fe2df91d01d35034197c5d3e29a74573b06971473c52c74514f0e6e0f6c8162f923e2dd15cb1a692aef"
+      },
+      {
+        "name": "tiff",
+        "version": "4.7.2",
+        "repository": "libtiff/libtiff",
+        "host": "gitlab.com",
+        "ref": "v4.7.2",
+        "sha512": "c4dcde3c79e5d69c7231f8862e2e5a83d90d9cce694fb2a4804800b2f8f1bc9db504b9252d81dce872eec8358b33a3a1dbdddcbb6181f6fb8d1d7fc0e9a9fc6a"
+      },
+      {
+        "name": "ktx",
+        "version": "4.4.2",
+        "repository": "KhronosGroup/KTX-Software",
+        "ref": "v4.4.2",
+        "sha512": "19514da2d5b021d7fd1e24251dfd27d0e032018bdb84c7f76328de0ad431aeff12a77e7b3c857a1933a0b258a83ffd4b77cd053672702cc6f7132afcd1fa253e"
+      },
+      {
+        "name": "fmt",
+        "version": "12.2.0",
+        "repository": "fmtlib/fmt",
+        "ref": "12.2.0",
+        "sha512": "5ac2ba0f54a484999ed5407d82b77aad170cea49a267decd2c0eedadf3b14413e2a83fcc8e9ca9c16640595e019b8636e160f72314d8be50653324e82ac745eb"
+      },
+      {
+        "name": "robin-map",
+        "version": "1.4.1",
+        "repository": "Tessil/robin-map",
+        "ref": "v1.4.1",
+        "sha512": "c77dba232537e71f930a9a54f4e7575debcac10bbfa67f002a3b7262889871d146de583b774b5c8a0b5bf5a7471ee17c375bda6bb4f3f3cf52e1d33313231be2"
+      },
+      {
+        "name": "expat",
+        "version": "2.9.0",
+        "repository": "libexpat/libexpat",
+        "ref": "R_2_9_0",
+        "subdir": "expat",
+        "sha512": "b4820866070eb2b6ea910ac7737cdc6bdec36462d4cf056dd1d84615a81cbafa88e4060c3c496207e60adc180086125f4aee5be8da5184867a1b40ae4e182d78"
+      },
+      {
+        "name": "yaml-cpp",
+        "version": "0.9.0",
+        "repository": "jbeder/yaml-cpp",
+        "ref": "yaml-cpp-0.9.0",
+        "sha512": "59f730e8c5744f1ccd542c1144db8d4d949012f72aab0b84ba4a818db25a0f847569b61238ab72ed5b0b2e9482b8d5007651b7185f4ca9e99045d5160259b565"
+      },
+      {
+        "name": "pystring",
+        "version": "1.2.0",
+        "repository": "imageworks/pystring",
+        "ref": "v1.2.0",
+        "sha512": "0696553f63a2622280449b513dd9ccf92a8d7c05fad41dfa927f2bc1c3815e381348375278f7b58d932b49ea297e8b99f002c903adae49258a71120278304e84"
+      },
+      {
+        "name": "minizip-ng",
+        "version": "4.1.0",
+        "repository": "zlib-ng/minizip-ng",
+        "ref": "4.1.0",
+        "sha512": "9ea5dde14acd2f7d1efd0e38b11017b679d3aaabac61552f9c5f4c7f45f2563543e0fbb2d74429c6b1b9c37d8728ebc4f1cf0efad5f71807c11bb8a2a681a556"
+      },
+      {
+        "name": "opencolorio",
+        "version": "2.6.0",
+        "repository": "AcademySoftwareFoundation/OpenColorIO",
+        "ref": "v2.6.0",
+        "sha512": "fa7a8b2d909ff754b591be2d5dffa6056bdcfc58738876cb7358e329187a30d46cf27c2b1387d57d58cc02248cf07e46f17bb27a532c6b3523c82ef8367f66bf"
+      },
+      {
+        "name": "openimageio",
+        "version": "3.1.14.0",
+        "repository": "AcademySoftwareFoundation/OpenImageIO",
+        "ref": "v3.1.14.0",
+        "sha512": "dd5cb30edf8d6c2d61260cc2d91a7a29bbad11b18f83af93527f9308bff0e24b218584635fdad6a154a2c32f0c8c12a458a86261c76c36d9aa41106af8533a39"
+      }
+    ]
+  },
+  "licenses": {
+    "_comment": "SPDX license expressions of the shipped packages (see docs/layout.md for the redistribution table).",
+    "openusd": "LicenseRef-TOST-Apache-2.0",
+    "opensubdiv": "LicenseRef-TOST-Apache-2.0",
+    "materialx": "Apache-2.0",
+    "openimageio": "Apache-2.0",
+    "embree": "Apache-2.0",
+    "onetbb": "Apache-2.0",
+    "oidn": "Apache-2.0",
+    "ktx": "Apache-2.0",
+    "spirv-cross": "Apache-2.0",
+    "opencolorio": "BSD-3-Clause",
+    "openexr": "BSD-3-Clause",
+    "imath": "BSD-3-Clause",
+    "pystring": "BSD-3-Clause",
+    "openjph": "BSD-2-Clause",
+    "mdl-sdk": "BSD-3-Clause",
+    "zlib": "Zlib",
+    "minizip-ng": "Zlib",
+    "libdeflate": "MIT",
+    "fmt": "MIT",
+    "robin-map": "MIT",
+    "expat": "MIT",
+    "yaml-cpp": "MIT",
+    "zstd": "BSD-3-Clause",
+    "libjpeg-turbo": "IJG AND BSD-3-Clause AND Zlib",
+    "libpng": "libpng-2.0",
+    "tiff": "libtiff",
+    "libwebp": "BSD-3-Clause",
+    "dxc": "NCSA AND Apache-2.0 WITH LLVM-exception",
+    "cpython": "PSF-2.0"
+  }
+}

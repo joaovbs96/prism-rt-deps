@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "prismrt-deps release manifest",
+  "type": "object",
+  "required": ["schema", "stack", "repository", "commit", "prefix_token", "platforms", "packages", "fixups"],
+  "properties": {
+    "schema": { "const": 1 },
+    "stack": { "type": "string", "pattern": "^stack-[0-9]+$" },
+    "repository": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the tag points to." },
+    "prefix_token": { "type": "string", "description": "Replaced by the extraction prefix in the files each group lists as text_fixups." },
+    "platforms": {
+      "type": "object",
+      "propertyNames": { "enum": ["windows-x86_64", "linux-x86_64", "macos-arm64"] },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["toolchain", "floors", "assets", "profiles"],
+        "properties": {
+          "toolchain": { "type": "object", "description": "Compiler, SDK, CMake, Ninja and runner image versions of the build." },
+          "floors": { "type": "object", "description": "What a consumer needs: MSVC toolset, glibc, macOS deployment target." },
+          "assets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["file", "sha256", "size", "file_count", "file_list_sha256", "links", "conflicts", "packages"],
+              "properties": {
+                "file": { "type": "string" },
+                "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                "size": { "type": "integer", "maximum": 1992294400 },
+                "file_count": { "type": "integer" },
+                "file_list_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the sorted member names joined by newlines." },
+                "links": { "type": "array", "items": { "type": "string" }, "description": "Groups this one was built against; they must come from the same release." },
+                "conflicts": { "type": "array", "items": { "type": "string" } },
+                "packages": { "type": "array", "items": { "type": "string" }, "description": "\"name version\"" },
+                "text_fixups": { "type": "integer" },
+                "symbols": {
+                  "type": "object",
+                  "required": ["file", "sha256", "size"]
+                }
+              }
+            }
+          },
+          "profiles": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
+        }
+      }
+    },
+    "packages": { "type": "object", "description": "Every upstream source: version, URL, hash, SPDX licence." },
+    "fixups": { "type": "array", "items": { "type": "string" } },
+    "mirrors": { "type": "object", "description": "The sources and build-inputs archives." }
+  }
+}

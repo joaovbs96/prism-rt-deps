@@ -1,0 +1,4 @@
+# Hosted runner labels newer than the linter's built-in list.
+self-hosted-runner:
+  labels:
+    - macos-26

@@ -1,0 +1,136 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from _fake import ROOT, make_component, licence_files, write  # noqa: F401
+from deps_lib import archive, group, manifest, pins as pinlib, relocate, scan, stage, recipes
+
+
+class ArchiveTest(unittest.TestCase):
+    def test_glob_matching(self):
+        self.assertTrue(archive.matches("lib/python3.12/site-packages/PySide6/x.so", ["**/site-packages/PySide6*/**"]))
+        self.assertTrue(archive.matches("a.pdb", ["**/*.pdb"]))
+        self.assertTrue(archive.matches("bin/a.pdb", ["**/*.pdb"]))
+        self.assertFalse(archive.matches("bin/a.pdbx", ["**/*.pdb"]))
+        self.assertFalse(archive.matches("include/boost/a.hpp", ["boost/**"]))
+
+    def test_tar_is_deterministic_and_extracts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            write(tmp / "p" / "bin" / "tool", "#!/bin/sh\n", 0o755)
+            write(tmp / "p" / "lib" / "a.so", "elf")
+            files = archive.list_files(tmp / "p")
+            a = archive.make_tar_xz(tmp / "p", files, tmp / "a.tar.xz", 1000)
+            (tmp / "p" / "lib" / "a.so").touch()  # new mtime must not matter
+            b = archive.make_tar_xz(tmp / "p", files, tmp / "b.tar.xz", 1000)
+            self.assertEqual(a.read_bytes(), b.read_bytes())
+            names = archive.extract_tar_xz(a, tmp / "out")
+            self.assertEqual(sorted(names), files)
+            with self.assertRaises(FileExistsError):
+                archive.extract_tar_xz(a, tmp / "out2", forbid_overwrite_in={"lib/a.so"})
+
+    def test_case_collision_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            problems = archive.check_layout(tmp, ["a/File.h", "a/file.h"], windows=True)
+            self.assertTrue(any("case" in p for p in problems))
+
+
+class StageRelocateTest(unittest.TestCase):
+    def test_merge_refuses_duplicates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            a = make_component(tmp, "a", {"lib/x.so": "1"})
+            b = make_component(tmp, "b", {"lib/x.so": "2"})
+            with self.assertRaises(FileExistsError):
+                stage.merge_components([a, b], tmp / "stage")
+
+    def test_token_round_trip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            comp = make_component(tmp, "usd", {"lib/cmake/pxrConfig.cmake": 'set(D "@ROOT@/include")\nset(E "@ROOT@\\\\x")',
+                                               "bin/tool.dll": "bin\0@ROOT@"})
+            staging = tmp / "stage"
+            files = stage.merge_components([comp], staging)
+            fixed = relocate.to_token(staging, files, [str(comp)], "@@T@@")
+            self.assertEqual(fixed, ["lib/cmake/pxrConfig.cmake"])  # the binary is left alone
+            self.assertNotIn(comp.as_posix(), (staging / fixed[0]).read_text())
+            self.assertEqual(relocate.from_token(staging, fixed, "@@T@@", tmp / "final"), 1)
+            self.assertIn((tmp / "final").as_posix() + "/include", (staging / fixed[0]).read_text())
+
+    def test_leftovers_and_forbidden(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            write(tmp / "a.cmake", "/build/box/x")
+            self.assertEqual(len(scan.find_leftovers(tmp, ["a.cmake"], ["/build/box"])), 1)
+            self.assertEqual(scan.forbidden_files(["lib/libmetalirconverter.dylib", "lib/ok.so"], ["**/libmetalirconverter*"]),
+                             ["lib/libmetalirconverter.dylib"])
+            self.assertEqual(scan.missing_licences(["share/licenses/zlib/LICENSE"], ["zlib", "fmt"]), ["fmt"])
+
+
+class GroupTest(unittest.TestCase):
+    def test_package_group_excludes_and_rewrites(self):
+        pins = pinlib.load_pins()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            root = tmp / "root"
+            comp = make_component(root, "openusd-26.08", {
+                "lib/cmake/pxr/pxrConfig.cmake": 'set(P "@ROOT@")',
+                "lib/python3.12/site-packages/PySide6/QtCore.so": "qt",
+                "lib/libusd.so": "elf",
+                **licence_files("openusd", "opensubdiv", "materialx", "cpython")})
+            record = group.package_group(pins, "linux-x86_64", "usd-py312", [comp], root, [tmp / "work"], tmp / "out", 5)
+            self.assertEqual(record["text_fixups"], 1)
+            names = archive.extract_tar_xz(tmp / "out" / "linux-x86_64" / record["file"], tmp / "x")
+            self.assertNotIn("lib/python3.12/site-packages/PySide6/QtCore.so", names)
+            self.assertIn("share/prismrt-deps/usd-py312.json", names)
+
+    def test_forbidden_file_stops_packaging(self):
+        pins = pinlib.load_pins()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            comp = make_component(tmp / "root", "mdl-sdk-x", {"lib/nvcuda.dll": "x"})
+            with self.assertRaises(group.PackagingError):
+                group.package_group(pins, "linux-x86_64", "mdl", [comp], tmp / "root", [], tmp / "out", 0)
+
+    def test_symbols_split_on_windows(self):
+        pins = pinlib.load_pins()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            comp = make_component(tmp / "root", "mdl", {"bin/mdl.dll": "dll", "bin/mdl.pdb": "pdb"})
+            record = group.package_group(pins, "windows-x86_64", "mdl", [comp], tmp / "root", [], tmp / "out", 0)
+            self.assertIn("symbols", record)
+            main = archive.extract_tar_xz(tmp / "out" / "windows-x86_64" / record["file"], tmp / "m")
+            self.assertNotIn("bin/mdl.pdb", main)
+
+
+class ManifestTest(unittest.TestCase):
+    def test_disjoint_check(self):
+        lists = {"base": ["a", "share/prismrt-deps/base.json"], "mdl": ["a", "share/prismrt-deps/mdl.json"]}
+        errors = manifest.check_disjoint(lists, {"full": ["base", "mdl"]})
+        self.assertEqual(len(errors), 1)
+
+    def test_recipes_cover_every_group_and_platform(self):
+        pins = pinlib.load_pins()
+        for platform, groups in recipes.RECIPES.items():
+            self.assertEqual(set(groups), set(pins["groups"]), platform)
+            for g in pins["groups"]:
+                recipes.group_packages(pins, platform, g)
+
+    def test_placeholder_expansion(self):
+        pins = pinlib.load_pins()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "python-3.12.16" / "bin").mkdir(parents=True)
+            ctx = recipes.make_context(pins, "linux-x86_64", tmp / "w", tmp, 4, ROOT)
+            out = recipes.expand("{glob:python-*}", ctx)
+            self.assertTrue(out[0].endswith("python-3.12.16"))
+            self.assertEqual(recipes.expand("oidn-{pin:oidn.version}", ctx), [f"oidn-{pins['oidn']['version']}"])
+            reqs = recipes.expand("{pip_requirements}", ctx)
+            self.assertIn("PySide6==6.7.2", reqs)
+            with self.assertRaises(FileNotFoundError):
+                recipes.expand("{glob:nothing-*}", ctx)
+
+
+if __name__ == "__main__":
+    unittest.main()

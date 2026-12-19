@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "prismrt-deps group description (share/prismrt-deps/<group>.json inside each archive)",
+  "type": "object",
+  "required": ["schema", "stack", "platform", "group", "packages", "text_fixups", "files"],
+  "properties": {
+    "schema": { "const": 1 },
+    "stack": { "type": "integer" },
+    "platform": { "type": "string" },
+    "group": { "type": "string" },
+    "packages": { "type": "array", "items": { "type": "object", "required": ["name", "version"] } },
+    "text_fixups": { "type": "array", "items": { "type": "string" }, "description": "Files in which the consumer replaces the prefix token." },
+    "files": { "type": "array", "items": { "type": "string" }, "description": "Every file of the archive except this one. No hashes: an archive cannot hold its own." }
+  }
+}

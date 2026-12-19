@@ -1,0 +1,234 @@
+name: Release
+
+# Runs on a signed stack-<N> tag. Everything is built from scratch (no caches), tested, attested
+# and put into a draft release; publishing the draft needs the approval of the `release`
+# environment. A published release is immutable and never edited: a bad one is superseded by the
+# next number.
+
+on:
+  push:
+    tags: ["stack-*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  verify-tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      commit: ${{ steps.info.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Tag, branch, pins
+        id: info
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse "$TAG^{commit}")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          [ "$(git cat-file -t "refs/tags/$TAG")" = tag ] || { echo "$TAG is not an annotated tag"; exit 1; }
+          git merge-base --is-ancestor "$commit" origin/main || { echo "$TAG is not on main"; exit 1; }
+          stack=$(python3 -c "import json; print(json.load(open('pins.json'))['stack'])")
+          [ "$TAG" = "stack-$stack" ] || { echo "pins.json says stack $stack, the tag is $TAG"; exit 1; }
+          # The signature is checked by GitHub against the keys on the maintainer's account.
+          sha=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object.sha')
+          verified=$(gh api "repos/$REPO/git/tags/$sha" --jq '.verification.verified')
+          [ "$verified" = true ] || { echo "the tag signature is not verified by GitHub"; exit 1; }
+          # Only the listed maintainers may tag: the tagger's login must be in .github/TAGGERS.
+          tagger=$(gh api "repos/$REPO/git/tags/$sha" --jq '.tagger.email')
+          login=$(gh api "search/users?q=$tagger+in:email" --jq '.items[0].login' 2>/dev/null || true)
+          if [ -z "$login" ]; then login=$(gh api "repos/$REPO/commits/$commit" --jq '.committer.login // empty'); fi
+          grep -qxi "$login" .github/TAGGERS || { echo "tagger '$login' is not listed in .github/TAGGERS"; exit 1; }
+          # A green build without caches must exist for this commit before it is tagged.
+          ok=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$commit&status=success&event=workflow_dispatch" --jq '.total_count')
+          [ "$ok" -gt 0 ] || { echo "no successful manual CI run for $commit; run CI with the cache off before tagging"; exit 1; }
+
+  linux:
+    needs: verify-tag
+    uses: ./.github/workflows/build-platform.yml
+    with:
+      platform: linux-x86_64
+      runs-on: ubuntu-24.04
+      container: quay.io/pypa/manylinux_2_28_x86_64@sha256:a68affc83eb85ea2d53c3ae9a72166148da53633b0a0e78b09b4ada08d958f5e
+      cache: false
+      strict-licences: true
+
+  macos:
+    needs: verify-tag
+    uses: ./.github/workflows/build-platform.yml
+    with:
+      platform: macos-arm64
+      runs-on: macos-26
+      nopy: false
+      cache: false
+      strict-licences: true
+
+  windows:
+    needs: verify-tag
+    uses: ./.github/workflows/build-platform.yml
+    with:
+      platform: windows-x86_64
+      runs-on: windows-2022
+      nopy: false
+      cache: false
+      strict-licences: true
+
+  assemble:
+    needs: [verify-tag, linux, macos, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: platform-*
+          path: candidate
+      - name: Manifest, sums, SBOM, mirrored sources
+        env:
+          COMMIT: ${{ needs.verify-tag.outputs.commit }}
+        run: |
+          python package.py release --in candidate --out release --commit "$COMMIT" \
+            --created "$(git log -1 --format=%cI)" --mirror
+          python package.py verify --dir release
+          python package.py title > release/TITLE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate
+          path: release
+          retention-days: 30
+          if-no-files-found: error
+
+  test:
+    name: test ${{ matrix.platform }}
+    needs: assemble
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runs-on: ubuntu-24.04
+          - platform: macos-arm64
+            runs-on: macos-26
+          - platform: windows-x86_64
+            runs-on: windows-2022
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          path: release
+      - name: Extract every profile with the consumer, scan, build and run the consumer project
+        shell: bash
+        run: |
+          python package.py verify --dir release
+          for profile in $(python -c "import json; print(' '.join(json.load(open('release/manifest.json'))['platforms']['${{ matrix.platform }}']['profiles']))"); do
+            python consume/fetch_deps.py --profile "$profile" --manifest release/manifest.json --assets-dir release \
+              --cache-dir "$RUNNER_TEMP/deps cache" --platform ${{ matrix.platform }} --no-git-check --no-lock
+          done
+          for prefix in "$RUNNER_TEMP"/deps\ cache/stack-*; do
+            [ -d "$prefix" ] || continue
+            bash tests/consumer/run.sh "$prefix"
+          done
+
+  draft:
+    needs: [verify-tag, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          path: release
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/*.tar.xz
+            release/manifest.json
+            release/SHA256SUMS
+            release/sbom.spdx.json
+      - uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: release/manifest.json
+          sbom-path: release/sbom.spdx.json
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title=$(cat release/TITLE)
+          rm release/TITLE
+          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "$title" \
+            --notes "Dependency stack $TAG. See manifest.json for the contents of every asset and docs/bumping.md for how to adopt it." \
+            release/*
+
+  publish:
+    needs: [verify-tag, draft]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Approval of this environment is the only step that publishes.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Re-hash the draft's assets, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir draft
+          # The by-tag endpoints do not return drafts: find the draft by id and fetch each asset by id.
+          id=$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -n 1)
+          [ -n "$id" ] || { echo "no draft release for $TAG"; exit 1; }
+          echo "RELEASE_ID=$id" >> "$GITHUB_ENV"
+          gh api "repos/$REPO/releases/$id/assets" --paginate --jq '.[] | "\(.id) \(.name)"' | while read -r asset name; do
+            gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$asset" > "draft/$name"
+          done
+          python package.py verify --dir draft
+          # Drafts are mutable: every asset must also match the attestation made by this workflow.
+          for file in draft/*; do
+            gh attestation verify "$file" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml"
+          done
+          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" -F draft=false > /dev/null

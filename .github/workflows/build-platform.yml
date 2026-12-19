@@ -1,0 +1,139 @@
+name: Build a platform
+
+# Builds every group of one platform and gathers the group archives into one artifact.
+# Called by ci.yml and release.yml.
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        description: windows-x86_64, linux-x86_64 or macos-arm64
+        type: string
+        required: true
+      runs-on:
+        type: string
+        required: true
+      container:
+        description: Container image of the job (Linux only)
+        type: string
+        default: ""
+      cache:
+        description: Use the per-group caches (never for releases)
+        type: boolean
+        default: false
+      nopy:
+        description: Build the usd-nopy group (no script for it on every platform yet)
+        type: boolean
+        default: true
+      strict-licences:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  base:
+    runs-on: ${{ inputs.runs-on }}
+    container: ${{ inputs.container }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/build-group
+        with:
+          platform: ${{ inputs.platform }}
+          group: base
+          cache: ${{ inputs.cache }}
+          strict-licences: ${{ inputs.strict-licences }}
+
+  usd-py312:
+    needs: base
+    runs-on: ${{ inputs.runs-on }}
+    container: ${{ inputs.container }}
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/build-group
+        with:
+          platform: ${{ inputs.platform }}
+          group: usd-py312
+          cache: ${{ inputs.cache }}
+          strict-licences: ${{ inputs.strict-licences }}
+
+  usd-nopy:
+    if: inputs.nopy
+    needs: base
+    runs-on: ${{ inputs.runs-on }}
+    container: ${{ inputs.container }}
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/build-group
+        with:
+          platform: ${{ inputs.platform }}
+          group: usd-nopy
+          cache: ${{ inputs.cache }}
+          strict-licences: ${{ inputs.strict-licences }}
+
+  mdl:
+    needs: base
+    runs-on: ${{ inputs.runs-on }}
+    container: ${{ inputs.container }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/build-group
+        with:
+          platform: ${{ inputs.platform }}
+          group: mdl
+          cache: ${{ inputs.cache }}
+          strict-licences: ${{ inputs.strict-licences }}
+
+  tools:
+    needs: base
+    runs-on: ${{ inputs.runs-on }}
+    container: ${{ inputs.container }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/build-group
+        with:
+          platform: ${{ inputs.platform }}
+          group: tools
+          cache: ${{ inputs.cache }}
+          strict-licences: ${{ inputs.strict-licences }}
+
+  collect:
+    name: collect ${{ inputs.platform }}
+    needs: [base, usd-py312, usd-nopy, mdl, tools]
+    # usd-nopy may be skipped; the others must have succeeded.
+    if: ${{ !cancelled() && needs.base.result == 'success' && needs.usd-py312.result == 'success' && needs.mdl.result == 'success' && needs.tools.result == 'success' && (needs.usd-nopy.result == 'success' || needs.usd-nopy.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: assets-${{ inputs.platform }}-*
+          path: platform
+          merge-multiple: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: platform-${{ inputs.platform }}
+          path: platform
+          retention-days: 14
+          if-no-files-found: error

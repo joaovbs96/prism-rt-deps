@@ -1,0 +1,71 @@
+# Layout of a stack
+
+## Prefix
+
+All groups of a profile extract into one prefix. Files never overlap between groups: the packager
+checks that the file lists of every profile are disjoint and `fetch_deps.py` refuses to overwrite a file.
+
+```
+<prefix>/
+  bin/ lib/ include/            libraries, headers, tools (one bin/ holds every DLL on Windows)
+  lib/cmake/ lib/pkgconfig/     CMake and pkg-config packages (relocated, see below)
+  libraries/                    MaterialX data libraries (usd groups)
+  share/licenses/<package>/     licence and notice files of every package
+  share/prismrt-deps/<group>.json   what the group carries about itself
+  share/prismrt-deps/manifest.json  the release manifest (written by fetch_deps.py)
+  prism-deps.cmake              CMake initial-cache file (written by fetch_deps.py)
+  .complete                     stamp: the extraction finished for this manifest
+```
+
+## Relocation
+
+Build scripts install each component under the build root, and installed text files (`*.cmake`,
+`*.pc`, `*.json`, scripts) contain those absolute paths. The packager replaces every spelling of the
+build prefixes (forward slashes, backslashes, escaped backslashes) with the token named by
+`prefix_token` in `pins.json`, and lists the changed files as `text_fixups` in the group description.
+`fetch_deps.py` replaces the token with the final prefix in exactly those files after extraction. Only
+installed generated files change, never sources. Binaries get no rewrite: ELF files use `$ORIGIN`
+run paths, Mach-O files `@rpath`/`@loader_path`, Windows DLLs resolve inside `bin/`; the checks in
+`tests/consumer/check_prefix.py` and the packager report anything else.
+
+## Manifest
+
+`manifest.json` ([schema](../schema/manifest.schema.json)) names, per platform, every asset with its
+SHA-256, size, file count, hash of its sorted file list, packages, the groups it links and conflicts
+with, plus the profiles, the toolchain and the floors for consumers, and every upstream package with
+its source URL, hash and licence. Groups only link groups of the same release.
+
+Each group archive carries `share/prismrt-deps/<group>.json` ([schema](../schema/group.schema.json)),
+without hashes (an archive cannot hold its own).
+
+## Redistribution
+
+| Component | Licence | Notes |
+|---|---|---|
+| OpenUSD, OpenSubdiv | Tomorrow Open Source Technology licence (modified Apache 2.0) | licence and NOTICE shipped |
+| MaterialX, OpenImageIO, Embree, oneTBB, OIDN, libktx, SPIRV-Cross | Apache-2.0 | |
+| OpenColorIO, OpenEXR, Imath, pystring, OpenJPH, MDL SDK | BSD | MDL SDK `LICENSE_THIRDPARTY.md` shipped |
+| zlib, minizip-ng | zlib | |
+| libdeflate, fmt, robin-map, expat, yaml-cpp | MIT | |
+| zstd | BSD-3-Clause (dual with GPLv2: BSD taken) | |
+| libjpeg-turbo | IJG, BSD-3-Clause, zlib | `README.ijg` shipped |
+| libpng, libtiff, libwebp | their own permissive licences | libwebp `PATENTS` shipped |
+| DXC | NCSA and Apache-2.0 with LLVM exception | |
+| CPython | PSF | |
+
+Not shipped: Boost headers, ISPC and the clang used to build the MDL SDK (build tools, mirrored in
+`build-inputs-<platform>`), PySide6 and Qt (installed by consumers from PyPI), CUDA/OptiX, the Vulkan
+SDK, Apple's Metal shader converter. Not built: GIF, JPEG 2000 (OpenJPEG), LibRaw, libheif, FFmpeg,
+and libktx's ETC unpacker (`KTX_FEATURE_ETC_UNPACK=OFF`). The packager fails on forbidden file
+patterns listed in `pins.json`.
+
+## SBOM limits
+
+`sbom.spdx.json` lists the upstream sources with their licences from `pins.json` and the hashes of
+archive sources. Git-sourced packages carry their commit only, build inputs are not listed, and
+`licenseConcluded` equals `licenseDeclared`.
+
+## Symbols
+
+Windows builds keep their `.pdb` files; they go to `*-symbols` archives of the same layout.
+Archives above 1.9 GiB fail the build and must be split.
