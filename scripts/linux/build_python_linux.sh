@@ -91,9 +91,9 @@ make -C "$src" install > "$work/python.install.log" 2>&1 || { tail -40 "$work/py
 patchelf --set-rpath '$ORIGIN/../lib' "$prefix/bin/python$series"
 # The licence and the licences of the software CPython incorporates (expat,
 # libmpdec, HACL* and others, Doc/license.rst).
-mkdir -p "$prefix/share/licenses/python"
-cp "$src/LICENSE" "$prefix/share/licenses/python/LICENSE"
-cp "$src/Doc/license.rst" "$prefix/share/licenses/python/license.rst"
+mkdir -p "$prefix/share/licenses/cpython"
+cp "$src/LICENSE" "$prefix/share/licenses/cpython/LICENSE"
+cp "$src/Doc/license.rst" "$prefix/share/licenses/cpython/license.rst"
 # The modules that must build (the build skips a module without its library).
 "$prefix/bin/python3" -I -c "import ctypes, bz2, lzma, zlib, _uuid, pyexpat, _decimal" ||
     { echo "error: a standard module the package needs did not build" >&2; grep -A12 -i 'necessary bits' "$work/python.build.log" >&2; exit 1; }

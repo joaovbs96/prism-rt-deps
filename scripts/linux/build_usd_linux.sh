@@ -92,6 +92,7 @@ cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLI
 cmake --build "$src/build" --target install -j "$jobs" > "$work/openusd.build.log" 2>&1 ||
     { grep -E 'error:|FAILED' "$work/openusd.build.log" | head -20; exit 1; }
 [ $usdview = OFF ] || cp "$src/pxr/usdImaging/bin/usdview/usdview.py" "$prefix/lib/python/usdview.py"
-cp "$src/LICENSE.txt" "$src/NOTICE.txt" "$prefix/"
+mkdir -p "$prefix/share/licenses/openusd"
+cp "$src/LICENSE.txt" "$src/NOTICE.txt" "$prefix/share/licenses/openusd/"
 [ ! -d "$prefix/include/tbb" ] || { echo "error: legacy TBB headers in the OpenUSD install" >&2; exit 1; }
 echo "built $prefix in $(( $(date +%s) - start )) s"
