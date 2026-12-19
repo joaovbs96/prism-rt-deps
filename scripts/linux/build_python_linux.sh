@@ -82,8 +82,10 @@ if [ -n "$zlib" ]; then
     # rewrites run paths relative to the package).
     cppflags="-I$zlib/include" ldflags="-L$zlib/lib -Wl,-rpath,$zlib/lib"
 fi
+# sqlite3 off: the manylinux image has its own SQLite in /opt/_internal, which the
+# module would link through an absolute run path outside the prefix.
 (cd "$src" && ./configure --prefix="$prefix" --enable-shared --with-ensurepip=install \
-    CFLAGS="$cflags${CFLAGS:+ $CFLAGS}" CPPFLAGS="$cppflags" LDFLAGS="$ldflags") \
+    CFLAGS="$cflags${CFLAGS:+ $CFLAGS}" CPPFLAGS="$cppflags" LDFLAGS="$ldflags" py_cv_module__sqlite3=n/a) \
     > "$work/python.configure.log" 2>&1 || { tail -40 "$work/python.configure.log"; exit 1; }
 make -C "$src" -j "$jobs" > "$work/python.build.log" 2>&1 || { tail -40 "$work/python.build.log"; exit 1; }
 make -C "$src" install > "$work/python.install.log" 2>&1 || { tail -40 "$work/python.install.log"; exit 1; }
