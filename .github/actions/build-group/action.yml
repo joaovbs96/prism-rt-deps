@@ -26,6 +26,17 @@ runs:
       shell: bash
       run: echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
 
+    # Ninja, NASM (libjpeg-turbo's SIMD code), shasum (the MDL SDK script), libtinfo.so.5 (the clang 12
+    # release binary), the X11/GL headers of MaterialXRender and OpenUSD's imaging, and the development
+    # files of the CPython modules the usd-py312 group needs (ctypes, bz2, lzma, uuid).
+    - name: System packages on the manylinux image
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        dnf install -y --setopt=install_weak_deps=False ninja-build nasm perl-Digest-SHA ncurses-compat-libs \
+          libXt-devel mesa-libGL-devel libffi-devel bzip2-devel xz-devel libuuid-devel
+        dnf clean all
+
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       if: runner.os != 'Linux'
       with:
