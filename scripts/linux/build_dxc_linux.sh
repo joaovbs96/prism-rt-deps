@@ -28,7 +28,7 @@ link_jobs=${4:-2}
 read -r sdk_version repository commit < <(python3 -I - "$repo/pins.json" <<'EOF'
 import json, sys
 d = json.load(open(sys.argv[1]))
-print(d["vulkan_sdk"]["version"], d["dxc"]["repository"], d["dxc"]["commit"])
+print(d["dxc"]["vulkan_sdk"], d["dxc"]["repository"], d["dxc"]["commit"])
 EOF
 )
 prefix="$root/dxc-vulkansdk-$sdk_version"

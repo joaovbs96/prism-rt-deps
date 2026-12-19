@@ -244,7 +244,8 @@
   "dxc": {
     "_comment": "The DirectXShaderCompiler commit vulkan_sdk's DXC is built from (LunarG's vulkansdk script), for builds from source where the SDK's binaries do not run (scripts/linux/build_dxc_linux.sh, the manylinux image).",
     "repository": "microsoft/DirectXShaderCompiler",
-    "commit": "8f5595872e158796195d1b5526761b5a4216bf40"
+    "commit": "8f5595872e158796195d1b5526761b5a4216bf40",
+    "vulkan_sdk": "1.4.321.0"
   },
   "spirv_cross": {
     "_comment": "Stock KhronosGroup SPIRV-Cross at the vulkan_sdk tag: the Metal device's SPIR-V to MSL translation, linked statically (core, glsl, msl). macOS builds the source archive of tag (scripts/macos/build_spirv_cross_macos.sh), whose SHA-512 is source_sha512; without that prefix CMake falls back to the Vulkan SDK's static libraries.",
