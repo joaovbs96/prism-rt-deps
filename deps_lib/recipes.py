@@ -48,8 +48,11 @@ RECIPES: dict[str, dict[str, dict]] = {
         "mdl": {
             "steps": [
                 ["bash", "{scripts}/fetch_clang_linux.sh", "{work}/mdl", "{work}/mdl/tools"],
-                ["bash", "{unix}/build_mdl_sdk.sh", "{work}/mdl", "{root}", "{glob:image-deps-*}",
-                 "{glob:{work}/mdl/tools/clang-*/bin/clang}", "{jobs}"],
+                # Make: the SDK's rules with several outputs and a depfile need Ninja 1.10; the
+                # manylinux_2_28 image has 1.8.
+                {"argv": ["bash", "{unix}/build_mdl_sdk.sh", "{work}/mdl", "{root}", "{glob:image-deps-*}",
+                          "{glob:{work}/mdl/tools/clang-*/bin/clang}", "{jobs}"],
+                 "env": {"CMAKE_GENERATOR": "Unix Makefiles"}},
             ],
             "components": ["mdl-sdk-*"],
         },
@@ -143,6 +146,10 @@ def group_packages(pins: dict, platform: str, group: str) -> list[dict]:
             cpython = pins["python"]["linux_package"]["cpython"]["version"] if platform.startswith("linux") \
                 else pins["python"]["macos_package"]["cpython"] if platform.startswith("macos") else pins["python"]["version"]
             out.append({"name": "cpython", "version": cpython})
+            if platform.startswith("linux"):
+                # linked statically into CPython's extension modules
+                out += [{"name": lib["name"], "version": lib["version"]}
+                        for lib in pins["python"]["linux_package"].get("static_libraries", [])]
         return out
     if group == "mdl":
         return [{"name": "mdl-sdk", "version": pins["mdl_sdk"]["version"]}]
@@ -215,6 +222,21 @@ def resolve_components(platform: str, group: str, root: Path) -> list[Path]:
             raise FileNotFoundError(f"{platform}/{group}: no component matches {pattern} under {root}")
         found += [Path(h) for h in hits]
     return found
+
+
+def stack_components(platform: str, root: Path) -> list[Path]:
+    """The component prefixes of every group of the platform found under the build root.
+
+    All of a profile's groups extract into one prefix, so a path into any group's component (USD's
+    CMake files naming the base group's OpenColorIO or oneTBB) maps to the prefix, wherever the
+    component sits under the root (onetbb-*, prebuilt/tbb/oneapi-tbb-*, usd-stack/usd). Groups not
+    built under this root are skipped.
+    """
+    found: list[Path] = []
+    for recipe in RECIPES[platform].values():
+        for pattern in recipe.get("components", []):
+            found += [Path(h) for h in sorted(globmod.glob(str(Path(root) / pattern))) if Path(h).is_dir()]
+    return list(dict.fromkeys(found))
 
 
 PIN_SECTIONS = {

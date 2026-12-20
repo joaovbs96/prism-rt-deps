@@ -141,9 +141,10 @@ grep -q 'MDL_OPENIMAGEIO_FOUND' "$work/build/mdl-sdk/CMakeCache.txt" &&
     { echo "error: the SDK's configure did not find OpenImageIO in $image" >&2; exit 1; }
 cmake --build "$work/build/mdl-sdk" -j "$jobs" > "$work/mdl-sdk.build.log" 2>&1 || { tail -40 "$work/mdl-sdk.build.log"; exit 1; }
 cmake --install "$work/build/mdl-sdk" > "$work/mdl-sdk.install.log" 2>&1
-cp "$src/LICENSE.md" "$prefix/"
-cp "$src/LICENSE_THIRD_PARTY.md" "$prefix/LICENSE_THIRDPARTY.md" 2>/dev/null || true
-cp "$src/LICENSE_IMAGES.md" "$prefix/" 2>/dev/null || true
+mkdir -p "$prefix/share/licenses/mdl-sdk"
+cp "$src/LICENSE.md" "$prefix/share/licenses/mdl-sdk/"
+cp "$src/LICENSE_THIRD_PARTY.md" "$prefix/share/licenses/mdl-sdk/LICENSE_THIRDPARTY.md" 2>/dev/null || true
+cp "$src/LICENSE_IMAGES.md" "$prefix/share/licenses/mdl-sdk/" 2>/dev/null || true
 # Boost's headers are compiled into the SDK's libraries.
 mkdir -p "$prefix/share/licenses/boost"
 cp "$boost_src/LICENSE_1_0.txt" "$prefix/share/licenses/boost/"

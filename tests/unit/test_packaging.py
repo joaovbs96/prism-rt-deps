@@ -1,10 +1,12 @@
 import json
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from _fake import ROOT, make_component, licence_files, write  # noqa: F401
-from deps_lib import archive, group, manifest, pins as pinlib, relocate, scan, stage, recipes
+from deps_lib import archive, elf, group, manifest, pins as pinlib, relocate, scan, stage, recipes
 
 
 class ArchiveTest(unittest.TestCase):
@@ -132,5 +134,91 @@ class ManifestTest(unittest.TestCase):
                 recipes.expand("{glob:nothing-*}", ctx)
 
 
+class RunPathTest(unittest.TestCase):
+    ROOTS = ["/b/root/onetbb-2022.2.0", "/b/root/oidn-2.5.1", "/b/root"]
+
+    def test_component_entries_become_origin_relative(self):
+        self.assertEqual(elf.rewrite_entries("lib/libOpenImageDenoise_device_cpu.so.2",
+                                             ["/b/root/oidn-2.5.1/lib", "/b/root/onetbb-2022.2.0/lib"], self.ROOTS),
+                         ["$ORIGIN"])
+        self.assertEqual(elf.rewrite_entries("bin/tool", ["/b/root/onetbb-2022.2.0/lib"], self.ROOTS),
+                         ["$ORIGIN/../lib"])
+        self.assertEqual(elf.rewrite_entries("lib/python/pxr/Usd/_usd.so", ["/b/root/oidn-2.5.1/lib"], self.ROOTS),
+                         ["$ORIGIN/../../.."])
+
+    def test_origin_and_foreign_entries_stay(self):
+        self.assertEqual(elf.rewrite_entries("lib/a.so", ["$ORIGIN", "/b/root/oidn-2.5.1/lib", "/opt/other/lib"],
+                                             self.ROOTS),
+                         ["$ORIGIN", "/opt/other/lib"])
+        self.assertEqual(elf.rewrite_entries("lib/a.so", ["$ORIGIN/../lib64"], self.ROOTS), ["$ORIGIN/../lib64"])
+
+    def test_prefix_of_a_name_is_not_a_component(self):
+        # /b/root/oidn-2.5.10 is not under /b/root/oidn-2.5.1; the build root itself still maps it
+        self.assertEqual(elf.rewrite_entries("lib/a.so", ["/b/root/oidn-2.5.10/lib"], self.ROOTS),
+                         ["$ORIGIN/../oidn-2.5.10/lib"])
+
+
+class StackComponentsTest(unittest.TestCase):
+    """Paths into any group's component map to the prefix, for each platform's layout."""
+
+    LAYOUTS = {
+        "linux-x86_64": (["image-deps-oiio3.1.14.0-ocio2.6.0", "onetbb-2022.2.0", "openusd-26.08", "python-3.12.16"],
+                         "openusd-26.08"),
+        "windows-x86_64": (["image-deps-oiio3.1.14.0-ocio2.6.0", "prebuilt/tbb/oneapi-tbb-2022.2.0", "prebuilt/embree",
+                            "usd-stack/usd", "usd-stack/mtlx"], "usd-stack/usd"),
+        "macos-arm64": (["image-deps-oiio3.1.14.0-ocio2.6.0", "onetbb-2022.2.0", "usd-stack/usd", "usd-stack/osd"],
+                        "usd-stack/usd"),
+    }
+
+    def test_every_group_component_maps_to_the_prefix(self):
+        for platform, (dirs, own) in self.LAYOUTS.items():
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "root"
+                for d in dirs:
+                    (root / d / "include").mkdir(parents=True)
+                (root / "venv").mkdir()  # not a component
+                found = recipes.stack_components(platform, root)
+                self.assertEqual(sorted(found), sorted(root / d for d in dirs))
+                usd = root / own
+                (usd / "cmake").mkdir()
+                text = usd / "cmake" / "pxrTargets.cmake"
+                others = [root / d for d in dirs if d != own]
+                text.write_text(";".join(f"{d}/include" for d in others) + f";{root}/venv/x\n", encoding="utf-8")
+                prefixes = [usd, *[c for c in found if c != usd]]
+                relocate.to_token(usd, ["cmake/pxrTargets.cmake"], [str(c) for c in prefixes] + [str(root)], "@PREFIX@")
+                self.assertEqual(text.read_text(encoding="utf-8"),
+                                 ";".join("@PREFIX@/include" for _ in others) + ";@PREFIX@/venv/x\n")
+
+    def test_groups_not_built_are_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "onetbb-2022.2.0").mkdir()
+            self.assertEqual(recipes.stack_components("linux-x86_64", Path(tmp)), [Path(tmp) / "onetbb-2022.2.0"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class NeededLibrariesTest(unittest.TestCase):
+    def test_profile_libraries_and_system_ones_are_found(self):
+        groups = {"base": ({"libtbb.so.12", "libOpenImageIO.so.3.1"}, {"lib/libOpenImageIO.so.3.1": ["libtbb.so.12", "libc.so.6"]}),
+                  "usd-nopy": ({"libusd_hd.so"}, {"lib/libusd_hd.so": ["libtbb.so.12", "libGL.so.1", "libstdc++.so.6"]})}
+        self.assertEqual(elf.missing_libraries(groups), [])
+
+    def test_library_outside_the_prefix_is_reported(self):
+        groups = {"usd-py312": ({"_ctypes.so"}, {"lib/python3.12/lib-dynload/_ctypes.so": ["libffi.so.6", "libc.so.6"]})}
+        problems = elf.missing_libraries(groups)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("libffi.so.6", problems[0])
+        # a group of another profile does not provide it
+        self.assertIn("libgomp.so.1", elf.missing_libraries({"usd-nopy": (set(), {"lib/a.so": ["libgomp.so.1"]})})[0])
+
+    def test_not_elf(self):
+        self.assertIsNone(elf.needed_from_bytes(b"#!/bin/sh\n"))
+        self.assertIsNone(elf.needed_from_bytes(b"\x7fELF\x01\x01" + b"\0" * 60))  # 32-bit
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and Path(sys.executable).is_file(), "needs a Linux ELF file")
+    def test_reads_the_interpreter(self):
+        needed = elf.needed_from_bytes(Path(os.path.realpath(sys.executable)).read_bytes())
+        self.assertIsInstance(needed, list)
+        self.assertTrue(any(n.startswith("libc.so") for n in needed) or needed == [])

@@ -199,6 +199,37 @@
         "archive": "Python-3.12.16.tar.xz",
         "sha256": "b5796915dc45ff745cfb4e990a7e7c93d6f546328a102ce31448d69ebc37575c"
       },
+      "static_libraries": [
+        {
+          "_comment": "Linked statically into CPython's extension modules (_ctypes, _bz2, _lzma, _uuid), so the bundle's Python needs none of them from the system: their sonames differ between distributions (libffi.so.6 on the build image, libffi.so.8 on newer systems). url is the upstream release archive, sha256 the digest its release page or checksum file publishes; licences are the files copied to share/licenses/<name>.",
+          "name": "libffi",
+          "version": "3.8.3",
+          "url": "https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz",
+          "sha256": "ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2",
+          "licences": ["LICENSE"]
+        },
+        {
+          "name": "bzip2",
+          "version": "1.0.8",
+          "url": "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz",
+          "sha256": "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269",
+          "licences": ["LICENSE"]
+        },
+        {
+          "name": "xz",
+          "version": "5.8.5",
+          "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz",
+          "sha256": "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2",
+          "licences": ["COPYING", "COPYING.0BSD"]
+        },
+        {
+          "name": "libuuid",
+          "version": "2.42.4",
+          "url": "https://www.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.xz",
+          "sha256": "fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec",
+          "licences": ["libuuid/COPYING", "Documentation/licenses/COPYING.BSD-3-Clause"]
+        }
+      ],
       "wheels": [
         {
           "name": "PySide6",
@@ -244,7 +275,8 @@
   "dxc": {
     "_comment": "The DirectXShaderCompiler commit vulkan_sdk's DXC is built from (LunarG's vulkansdk script), for builds from source where the SDK's binaries do not run (scripts/linux/build_dxc_linux.sh, the manylinux image).",
     "repository": "microsoft/DirectXShaderCompiler",
-    "commit": "8f5595872e158796195d1b5526761b5a4216bf40"
+    "commit": "8f5595872e158796195d1b5526761b5a4216bf40",
+    "vulkan_sdk": "1.4.321.0"
   },
   "spirv_cross": {
     "_comment": "Stock KhronosGroup SPIRV-Cross at the vulkan_sdk tag: the Metal device's SPIR-V to MSL translation, linked statically (core, glsl, msl). macOS builds the source archive of tag (scripts/macos/build_spirv_cross_macos.sh), whose SHA-512 is source_sha512; without that prefix CMake falls back to the Vulkan SDK's static libraries.",
@@ -424,6 +456,10 @@
     "tiff": "libtiff",
     "libwebp": "BSD-3-Clause",
     "dxc": "NCSA AND Apache-2.0 WITH LLVM-exception",
-    "cpython": "PSF-2.0"
+    "cpython": "PSF-2.0",
+    "libffi": "MIT",
+    "bzip2": "bzip2-1.0.6",
+    "xz": "0BSD",
+    "libuuid": "BSD-3-Clause"
   }
 }

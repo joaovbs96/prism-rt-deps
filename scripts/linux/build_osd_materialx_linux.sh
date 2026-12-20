@@ -66,16 +66,25 @@ build() {
 }
 
 start=$(date +%s)
+# No OpenMP evaluator: it would make OpenSubdiv, and every OpenUSD library linking it,
+# need GCC's libgomp, which the prefix does not ship and a system may not have.
 build opensubdiv https://github.com/PixarAnimationStudios/OpenSubdiv "$osd_tag" "$osd" \
     -DBUILD_SHARED_LIBS=ON -DNO_TUTORIALS=1 -DNO_EXAMPLES=1 -DNO_REGRESSION=1 -DNO_TESTS=1 -DNO_DOC=1 \
-    -DNO_CLEW=1 -DNO_CUDA=1 -DNO_OPENCL=1 -DNO_DX=1 -DNO_PTEX=1 -DNO_GLFW=1 -DNO_TBB=1
-cp "$work/src/opensubdiv/LICENSE.txt" "$osd/"
+    -DNO_CLEW=1 -DNO_CUDA=1 -DNO_OPENCL=1 -DNO_DX=1 -DNO_PTEX=1 -DNO_GLFW=1 -DNO_TBB=1 -DNO_OMP=1
+mkdir -p "$osd/share/licenses/opensubdiv"
+cp "$work/src/opensubdiv/LICENSE.txt" "$osd/share/licenses/opensubdiv/"
 build materialx https://github.com/AcademySoftwareFoundation/MaterialX "$mtlx_tag" "$mtlx" \
     -DMATERIALX_BUILD_SHARED_LIBS=ON \
     -DMATERIALX_BUILD_GEN_MDL=ON -DMATERIALX_BUILD_GEN_GLSL=ON -DMATERIALX_BUILD_GEN_OSL=ON \
     -DMATERIALX_BUILD_GEN_ESSL=ON -DMATERIALX_BUILD_GEN_MSL=ON -DMATERIALX_BUILD_PYTHON=OFF \
     -DMATERIALX_BUILD_VIEWER=OFF -DMATERIALX_BUILD_GRAPH_EDITOR=OFF "-DMATERIALX_BUILD_RENDER=$render" \
     -DMATERIALX_BUILD_TESTS=OFF -DMATERIALX_INSTALL_PYTHON=OFF -DMATERIALX_BUILD_DOCS=OFF
+mkdir -p "$mtlx/share/licenses/materialx"
+cp "$work/src/materialx/LICENSE" "$mtlx/share/licenses/materialx/"
+[ ! -f "$work/src/materialx/THIRD-PARTY.md" ] || cp "$work/src/materialx/THIRD-PARTY.md" "$mtlx/share/licenses/materialx/"
+# MaterialX installs these at its prefix's top level, where every group's files meet; the licence
+# and notice are kept in share/licenses/materialx.
+rm -f "$mtlx/LICENSE" "$mtlx/THIRD-PARTY.md" "$mtlx/README.md" "$mtlx/CHANGELOG.md"
 for config in "$osd/lib/cmake/OpenSubdiv" "$mtlx/lib/cmake/MaterialX" "$mtlx/libraries"; do
     [ -d "$config" ] || { echo "error: missing $config" >&2; exit 1; }
 done

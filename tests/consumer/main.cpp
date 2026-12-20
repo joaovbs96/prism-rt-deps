@@ -9,9 +9,16 @@
 #include <MaterialXCore/Document.h>
 #include <pxr/usd/usd/stage.h>
 #endif
+#ifdef CONSUMER_USD_IMAGING
+#include <pxr/imaging/hdx/tokens.h>
+#include <pxr/usdImaging/usdImagingGL/engine.h>
+#endif
 
 #include <atomic>
 #include <cstdio>
+
+// OpenColorIO.h names this alias only in its documentation.
+namespace OCIO = OCIO_NAMESPACE;
 
 int main() {
     int failures = 0;
@@ -39,6 +46,10 @@ int main() {
     if (!stage) { std::puts("usd: no stage"); ++failures; }
     MaterialX::DocumentPtr doc = MaterialX::createDocument();
     if (!doc) { std::puts("materialx: no document"); ++failures; }
+#endif
+#ifdef CONSUMER_USD_IMAGING
+    if (pxr::HdxPrimitiveTokens->colorCorrectionTask.IsEmpty()) { std::puts("hdx: no tokens"); ++failures; }
+    if (pxr::UsdImagingGLEngine::GetRendererPlugins().empty()) { std::puts("usdImagingGL: no renderer plugins"); ++failures; }
 #endif
 
     std::puts(failures ? "consumer: FAILED" : "consumer: ok");

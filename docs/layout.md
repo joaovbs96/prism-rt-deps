@@ -24,9 +24,19 @@ Build scripts install each component under the build root, and installed text fi
 build prefixes (forward slashes, backslashes, escaped backslashes) with the token named by
 `prefix_token` in `pins.json`, and lists the changed files as `text_fixups` in the group description.
 `fetch_deps.py` replaces the token with the final prefix in exactly those files after extraction. Only
-installed generated files change, never sources. Binaries get no rewrite: ELF files use `$ORIGIN`
-run paths, Mach-O files `@rpath`/`@loader_path`, Windows DLLs resolve inside `bin/`; the checks in
-`tests/consumer/check_prefix.py` and the packager report anything else.
+installed generated files change, never sources. Binaries get no content rewrite: ELF files use
+`$ORIGIN` run paths, Mach-O files `@rpath`/`@loader_path`, Windows DLLs resolve inside `bin/`; the
+checks in `tests/consumer/check_prefix.py` and the packager report anything else. On Linux the
+packager rewrites one thing in the staged copies of ELF files: run path entries that name a
+component prefix under the build root (some upstream projects write their install or link
+directories there whatever `CMAKE_INSTALL_RPATH` says) become the same folder relative to `$ORIGIN`
+in the merged prefix (`deps_lib/elf.py`, with patchelf). The build root itself is left as built.
+
+`package.py verify` reads the `DT_NEEDED` entries of every Linux ELF file in the archives and fails
+the release when a profile's files need a library that neither the profile's prefix nor the system
+provides. The system set is glibc, the GCC runtime (`libstdc++`, `libgcc_s`) and the OpenGL/X11
+libraries (`deps_lib/elf.py` `SYSTEM_LIBRARIES`); everything else ships in the prefix or is linked
+statically, so a prefix runs on any distribution newer than the build image.
 
 ## Manifest
 
@@ -47,6 +57,10 @@ without hashes (an archive cannot hold its own).
 | OpenColorIO, OpenEXR, Imath, pystring, OpenJPH, MDL SDK | BSD | MDL SDK `LICENSE_THIRDPARTY.md` shipped |
 | zlib, minizip-ng | zlib | |
 | libdeflate, fmt, robin-map, expat, yaml-cpp | MIT | |
+| libffi | MIT | Linux: linked statically into CPython's `_ctypes` |
+| bzip2 | bzip2-1.0.6 | Linux: linked statically into CPython's `_bz2` |
+| xz (liblzma) | 0BSD | Linux: linked statically into CPython's `_lzma` |
+| libuuid (util-linux) | BSD-3-Clause | Linux: linked statically into CPython's `_uuid` |
 | zstd | BSD-3-Clause (dual with GPLv2: BSD taken) | |
 | libjpeg-turbo | IJG, BSD-3-Clause, zlib | `README.ijg` shipped |
 | libpng, libtiff, libwebp | their own permissive licences | libwebp `PATENTS` shipped |
@@ -54,10 +68,11 @@ without hashes (an archive cannot hold its own).
 | CPython | PSF | |
 
 Not shipped: Boost headers, ISPC and the clang used to build the MDL SDK (build tools, mirrored in
-`build-inputs-<platform>`), PySide6 and Qt (installed by consumers from PyPI), CUDA/OptiX, the Vulkan
-SDK, Apple's Metal shader converter. Not built: GIF, JPEG 2000 (OpenJPEG), LibRaw, libheif, FFmpeg,
-and libktx's ETC unpacker (`KTX_FEATURE_ETC_UNPACK=OFF`). The packager fails on forbidden file
-patterns listed in `pins.json`.
+`build-inputs-<platform>`), PySide6 and Qt, PyOpenGL and NumPy (in the build's Python, left out of
+the usd-py312 archive: consumers install them from PyPI, and pytest for PrismRT's Python tests),
+CUDA/OptiX, the Vulkan SDK, Apple's Metal shader converter. Not built: GIF, JPEG 2000 (OpenJPEG),
+LibRaw, libheif, FFmpeg, and libktx's ETC unpacker (`KTX_FEATURE_ETC_UNPACK=OFF`). The packager
+fails on forbidden file patterns listed in `pins.json`.
 
 ## SBOM limits
 

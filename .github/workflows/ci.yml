@@ -119,6 +119,9 @@ jobs:
             python consume/fetch_deps.py --profile "$profile" --manifest release/manifest.json --assets-dir release \
               --cache-dir "$RUNNER_TEMP/deps cache" --platform ${{ matrix.platform }} --no-git-check --no-lock || exit 1
           done
+      - name: Install the OpenGL development files (the consumer finds OpenGL for USD's imaging libraries)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl-dev
       - name: Scan the prefixes, build and run the consumer project
         shell: bash
         run: |

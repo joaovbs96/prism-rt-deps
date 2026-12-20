@@ -4,7 +4,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from . import archive, manifest, recipes, relocate, scan, stage
+from . import archive, elf, manifest, recipes, relocate, scan, stage
 from .download import hash_file
 
 SYMBOL_PATTERNS = {"windows-x86_64": ["**/*.pdb"], "linux-x86_64": ["**/*.debug"], "macos-arm64": ["**/*.dSYM/**"]}
@@ -28,9 +28,15 @@ def package_group(pins: dict, platform: str, group: str, components: list[Path],
         shutil.rmtree(staging)
     files = stage.merge_components(components, staging, exclude=spec.get("exclude"))
     token = pins["prefix_token"]
-    roots = [str(c) for c in components] + [str(root)] + [str(w) for w in work_dirs]
+    prefixes = [*components, *[c for c in recipes.stack_components(platform, root) if c not in components]]
+    roots = [str(c) for c in prefixes] + [str(root)] + [str(w) for w in work_dirs]
     fixups = relocate.to_token(staging, files, roots, token)
     problems: list[str] = []
+    if platform.startswith("linux"):
+        runpaths, runpath_problems = elf.relative_runpaths(staging, files, prefixes)
+        problems += runpath_problems
+        if runpaths:
+            log(f"{len(runpaths)} ELF file(s): build-root run path entries rewritten relative to $ORIGIN")
     problems += [f"forbidden: {f}" for f in scan.forbidden_files(files, pins["forbidden"]["paths"])]
     leftovers = scan.find_leftovers(staging, files, roots)
     if leftovers:

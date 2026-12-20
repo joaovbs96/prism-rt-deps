@@ -4,7 +4,7 @@
 # (dxc.commit), with that SDK's build options (LunarG's vulkansdk script:
 # PredefinedParams.cmake, no LLVM tools), into a versioned prefix:
 #
-#   <root>/dxc-vulkansdk-<version>/bin/dxc, lib/libdxcompiler.so, LICENSE.TXT
+#   <root>/dxc-vulkansdk-<version>/bin/dxc, lib/libdxcompiler.so, share/licenses/dxc/LICENSE.TXT
 #
 # For machines whose C library is older than the one the SDK's binaries need
 # (its libdxcompiler.so needs glibc 2.29), such as the manylinux_2_28 image
@@ -28,7 +28,7 @@ link_jobs=${4:-2}
 read -r sdk_version repository commit < <(python3 -I - "$repo/pins.json" <<'EOF'
 import json, sys
 d = json.load(open(sys.argv[1]))
-print(d["vulkan_sdk"]["version"], d["dxc"]["repository"], d["dxc"]["commit"])
+print(d["dxc"]["vulkan_sdk"], d["dxc"]["repository"], d["dxc"]["commit"])
 EOF
 )
 prefix="$root/dxc-vulkansdk-$sdk_version"
@@ -61,7 +61,8 @@ cmake --build "$build" -j "$jobs" --target dxc dxcompiler > "$work/dxc.build.log
 mkdir -p "$prefix.part/bin" "$prefix.part/lib"
 cp "$build/bin/dxc" "$prefix.part/bin/"
 cp -P "$build"/lib/libdxcompiler.so* "$prefix.part/lib/"
-cp "$src/LICENSE.TXT" "$prefix.part/"
+mkdir -p "$prefix.part/share/licenses/dxc"
+cp "$src/LICENSE.TXT" "$prefix.part/share/licenses/dxc/"
 mv "$prefix.part" "$prefix"
 "$prefix/bin/dxc" --version
 echo "built $prefix in $(( $(date +%s) - start )) s"

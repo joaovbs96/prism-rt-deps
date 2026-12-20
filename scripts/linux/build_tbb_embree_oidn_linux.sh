@@ -9,8 +9,9 @@
 # pins.json pins, oidn.ispc_linux_sha256) against this oneTBB, with the RT
 # filter only, and its device module finds this oneTBB through its run path.
 # The process loads one oneTBB: neither Embree's nor OIDN's prefix holds one.
-# The licences and third-party notices are copied to each prefix's top
-# level, where the wheel and the packages collect them. The macOS builds are
+# The licences and third-party notices are copied to each prefix's
+# share/licenses/<onetbb|embree|oidn>/, where the packager collects them (at
+# the top level the three would collide in the merged prefix). The macOS builds are
 # scripts/macos/build_onetbb_macos.sh, scripts/macos/build_embree_macos.sh and
 # scripts/macos/build_oidn_macos.sh.
 #
@@ -89,7 +90,9 @@ archive="$work/downloads/onetbb-$tbb_tag.tar.gz"
 fetch "https://github.com/$tbb_repository/archive/$tbb_tag.tar.gz" "$archive" sha512 "$tbb_sha512"
 unpack "$archive" "$work/src/oneTBB-$tbb_version"
 build onetbb "$work/src/oneTBB-$tbb_version" "$tbb" -DTBB_TEST=OFF -DTBB_EXAMPLES=OFF -DTBB_STRICT=OFF
-cp "$work/src/oneTBB-$tbb_version/LICENSE.txt" "$work/src/oneTBB-$tbb_version/third-party-programs.txt" "$tbb/"
+mkdir -p "$tbb/share/licenses/onetbb"
+cp "$work/src/oneTBB-$tbb_version/LICENSE.txt" "$work/src/oneTBB-$tbb_version/third-party-programs.txt" \
+    "$tbb/share/licenses/onetbb/"
 
 archive="$work/downloads/embree-$embree_tag.tar.gz"
 fetch "https://github.com/$embree_repository/archive/$embree_tag.tar.gz" "$archive" sha512 "$embree_sha512"
@@ -98,7 +101,9 @@ build embree "$work/src/embree-$embree_version" "$embree" \
     -DEMBREE_TASKING_SYSTEM=TBB "-DTBB_DIR=$tbb/lib/cmake/TBB" "-DEMBREE_TBB_ROOT=$tbb" \
     -DEMBREE_ISPC_SUPPORT=OFF -DEMBREE_TUTORIALS=OFF -DEMBREE_TESTING_INSTALL_TESTS=OFF \
     -DEMBREE_SYCL_SUPPORT=OFF -DEMBREE_INSTALL_DEPENDENCIES=OFF
-cp "$work/src/embree-$embree_version/LICENSE.txt" "$work/src/embree-$embree_version"/third-party-programs*.txt "$embree/"
+mkdir -p "$embree/share/licenses/embree"
+cp "$work/src/embree-$embree_version/LICENSE.txt" "$work/src/embree-$embree_version"/third-party-programs*.txt \
+    "$embree/share/licenses/embree/"
 no_tbb_copy "$embree"
 
 archive="$work/downloads/ispc-v$ispc_version-linux.tar.gz"
@@ -115,8 +120,9 @@ build oidn "$work/src/oidn-$oidn_version" "$oidn" \
     -DOIDN_DEVICE_CPU=ON -DOIDN_DEVICE_CUDA=OFF -DOIDN_DEVICE_HIP=OFF -DOIDN_DEVICE_SYCL=OFF \
     -DOIDN_FILTER_RT=ON -DOIDN_FILTER_RTLIGHTMAP=OFF -DOIDN_APPS=OFF -DOIDN_INSTALL_DEPENDENCIES=OFF \
     -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON
-cp "$work/src/oidn-$oidn_version/LICENSE.txt" "$oidn/"
-cp "$work/src/oidn-$oidn_version"/third-party-programs*.txt "$oidn/" 2>/dev/null || true
+mkdir -p "$oidn/share/licenses/oidn"
+cp "$work/src/oidn-$oidn_version/LICENSE.txt" "$oidn/share/licenses/oidn/"
+cp "$work/src/oidn-$oidn_version"/third-party-programs*.txt "$oidn/share/licenses/oidn/" 2>/dev/null || true
 no_tbb_copy "$oidn"
 ls "$oidn/lib" | grep -q '^libOpenImageDenoise_device_cpu' ||
     { echo "error: $oidn/lib has no CPU device module" >&2; exit 1; }
