@@ -157,6 +157,15 @@ Run "configure MaterialX" {
         -DMATERIALX_BUILD_TESTS=OFF -DMATERIALX_INSTALL_PYTHON=OFF -DMATERIALX_BUILD_DOCS=OFF
 }
 Run "build MaterialX" { cmake --build "$mtlxSrc\build" --target install --config $Configuration @parallel }
+
+# The installs have no licence files; the packager looks in share\licenses\<name>.
+function Install-Licences([string] $prefix, [string] $name, [string[]] $files) {
+    $dir = Join-Path $prefix "share\licenses\$name"
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    foreach ($file in $files) { if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $dir -Force } }
+}
+Install-Licences $osdPrefix "opensubdiv" @("$osdSrc\LICENSE.txt")
+Install-Licences $mtlxPrefix "materialx" @("$mtlxSrc\LICENSE", "$mtlxSrc\THIRD-PARTY.md")
 }
 
 # OpenUSD. Since 26.08 the Python modules default to Lib\site-packages on
@@ -197,6 +206,9 @@ if (Get-ChildItem $usdPrefix -Recurse -Filter "OpenColorIO*.dll" -File) {
 Copy-Item (Join-Path $usdSrc "pxr\usdImaging\bin\usdview\usdview.py") (Join-Path $usdPrefix "lib\python\usdview.py")
 Copy-Item (Join-Path $usdSrc "LICENSE.txt") (Join-Path $usdPrefix "LICENSE.txt")
 Copy-Item (Join-Path $usdSrc "NOTICE.txt") (Join-Path $usdPrefix "NOTICE.txt") -ErrorAction SilentlyContinue
+$usdLicences = Join-Path $usdPrefix "share\licenses\openusd"
+New-Item -ItemType Directory -Force -Path $usdLicences | Out-Null
+Copy-Item (Join-Path $usdSrc "LICENSE.txt"), (Join-Path $usdSrc "NOTICE.txt") -Destination $usdLicences
 
 if (Test-Path -LiteralPath (Join-Path $usdPrefix "include\tbb")) {
     throw "The OpenUSD install contains legacy TBB headers; it was built against the wrong TBB."
