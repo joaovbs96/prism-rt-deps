@@ -93,8 +93,10 @@ and writes the archive. A failing build step is retried once and the retry is lo
 with exponential backoff and are hash-checked before use.
 
 Requirements per platform are in the headers of the scripts: a C++ toolchain, CMake, Ninja, Python 3.12;
-Visual Studio 2022 on Windows; on macOS the Xcode command line tools and Rosetta 2 (only the MDL SDK build
-needs it: it runs an x86_64 clang 12; the resulting libraries are arm64). A full group build takes hours
+Visual Studio 2022 on Windows; on macOS Xcode with its Metal Toolchain (OIDN's Metal device compiles
+Metal shaders; Xcode 26 and newer install the toolchain with `xcodebuild -downloadComponent MetalToolchain`)
+and Rosetta 2 (only the MDL SDK build needs it: it runs an x86_64 clang 12; the resulting libraries are
+arm64). A full group build takes hours
 and several GB of disk. Without building you can run `validate-pins`, `plan` and the unit tests
 (`PYTHONPATH=. python -m unittest discover -s tests/unit`).
 
