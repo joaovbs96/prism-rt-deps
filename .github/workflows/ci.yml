@@ -55,31 +55,46 @@ jobs:
     needs: checks
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/build-platform.yml
+    permissions:
+      contents: read
+      id-token: write # the build-provenance attestation of the platform artifact
+      attestations: write
     with:
       platform: linux-x86_64
       runs-on: ubuntu-24.04
       container: quay.io/pypa/manylinux_2_28_x86_64@sha256:a68affc83eb85ea2d53c3ae9a72166148da53633b0a0e78b09b4ada08d958f5e
       cache: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.cache) }}
       save-cache: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      strict-licences: true # the release publishes these archives as they are
 
   macos:
     needs: checks
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/build-platform.yml
+    permissions:
+      contents: read
+      id-token: write # the build-provenance attestation of the platform artifact
+      attestations: write
     with:
       platform: macos-arm64
       runs-on: macos-26
       nopy: false
       cache: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.cache) }}
       save-cache: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      strict-licences: true # the release publishes these archives as they are
 
   windows:
     needs: checks
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/build-platform.yml
+    permissions:
+      contents: read
+      id-token: write # the build-provenance attestation of the platform artifact
+      attestations: write
     with:
       platform: windows-x86_64
       runs-on: windows-2022
       nopy: false
       cache: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.cache) }}
       save-cache: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      strict-licences: true # the release publishes these archives as they are

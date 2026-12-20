@@ -1,9 +1,8 @@
 name: Release
 
-# Runs on a signed stack-<N> tag. Everything is built from scratch (no caches), tested, attested
-# and put into a draft release; publishing the draft needs the approval of the `release`
-# environment. A published release is immutable and never edited: a bad one is superseded by the
-# next number.
+# On a signed stack-<N> tag: promotes the attested archives of the CI run on main for the tagged
+# commit (no build here), tests them, attests and drafts the release. Publishing needs the `release`
+# environment's approval; a published release is immutable. The monthly cold CI run guards drift.
 
 on:
   push:
@@ -24,6 +23,7 @@ jobs:
       actions: read
     outputs:
       commit: ${{ steps.info.outputs.commit }}
+      run: ${{ steps.info.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,46 +52,26 @@ jobs:
           login=$(gh api "search/users?q=$tagger+in:email" --jq '.items[0].login' 2>/dev/null || true)
           if [ -z "$login" ]; then login=$(gh api "repos/$REPO/commits/$commit" --jq '.committer.login // empty'); fi
           grep -qxi "$login" .github/TAGGERS || { echo "tagger '$login' is not listed in .github/TAGGERS"; exit 1; }
-          # A green build without caches must exist for this commit before it is tagged.
-          ok=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$commit&status=success&event=workflow_dispatch" --jq '.total_count')
-          [ "$ok" -gt 0 ] || { echo "no successful manual CI run for $commit; run CI with the cache off before tagging"; exit 1; }
-
-  linux:
-    needs: verify-tag
-    uses: ./.github/workflows/build-platform.yml
-    with:
-      platform: linux-x86_64
-      runs-on: ubuntu-24.04
-      container: quay.io/pypa/manylinux_2_28_x86_64@sha256:a68affc83eb85ea2d53c3ae9a72166148da53633b0a0e78b09b4ada08d958f5e
-      cache: false
-      strict-licences: true
-
-  macos:
-    needs: verify-tag
-    uses: ./.github/workflows/build-platform.yml
-    with:
-      platform: macos-arm64
-      runs-on: macos-26
-      nopy: false
-      cache: false
-      strict-licences: true
-
-  windows:
-    needs: verify-tag
-    uses: ./.github/workflows/build-platform.yml
-    with:
-      platform: windows-x86_64
-      runs-on: windows-2022
-      nopy: false
-      cache: false
-      strict-licences: true
+          # The latest green CI run on main for this commit, with every platform artifact kept (14 days).
+          runs="repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$commit&branch=main&status=success&per_page=100"
+          main='[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch" or .event == "schedule")]'
+          run=$(gh api "$runs" --jq "$main | max_by(.run_number) | .id // empty")
+          [ -n "$run" ] || { echo "no successful CI run on main for $commit"; exit 1; }
+          for platform in $(python3 -c "import json; print(' '.join(p for p in json.load(open('pins.json'))['platforms'] if not p.startswith('_')))"); do
+            kept=$(gh api "repos/$REPO/actions/runs/$run/artifacts?name=platform-$platform" --jq '[.artifacts[] | select(.expired | not)] | length')
+            [ "$kept" -gt 0 ] || { echo "CI run $run has no platform-$platform artifact (expired?)"; exit 1; }
+          done
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Promoting the archives of CI run $run" >> "$GITHUB_STEP_SUMMARY"
 
   assemble:
-    needs: [verify-tag, linux, macos, windows]
+    needs: verify-tag
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
       contents: read
+      actions: read # the artifacts of the CI run
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,6 +83,24 @@ jobs:
         with:
           pattern: platform-*
           path: candidate
+          run-id: ${{ needs.verify-tag.outputs.run }}
+          github-token: ${{ github.token }}
+      # Each file needs the attestation of build-platform.yml on main at this commit (hosted runner).
+      # Each artifact lands in candidate/platform-<platform>.
+      - name: Check the attestations of the CI run's files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ needs.verify-tag.outputs.commit }}
+        run: |
+          set -euo pipefail
+          for dir in candidate/platform-*; do
+            for file in "$dir"/*; do
+              gh attestation verify "$file" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/build-platform.yml" \
+                --source-ref refs/heads/main --source-digest "$COMMIT" --deny-self-hosted-runners > /dev/null
+            done
+            mv "$dir" "candidate/${dir#candidate/platform-}"
+          done
       - name: Manifest, sums, SBOM, mirrored sources
         env:
           COMMIT: ${{ needs.verify-tag.outputs.commit }}

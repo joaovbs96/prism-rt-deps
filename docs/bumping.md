@@ -33,16 +33,19 @@ it. A project that uses the stack then moves its submodule to the tag. Both halv
    [docs/layout.md](layout.md). Check it is allowed to be redistributed and not on the forbidden list.
 4. **Bump `stack`** in `pins.json`. Any change is a new number: a version, a flag, a toolchain, a fix-up.
 5. `python build.py validate-pins` and `python -m unittest discover -s tests/unit` (with
-   `PYTHONPATH=.`) must pass. Open a pull request: CI builds every group on every platform with caches,
-   extracts each profile with `consume/fetch_deps.py`, scans the prefixes and builds the consumer project.
-   Run one group locally with `python build.py build --platform ... --group ...`.
-6. After merge, run CI on `main` by hand with the cache switched off. A release needs a green run of
-   that kind for the exact commit.
+   `PYTHONPATH=.`) must pass. Open a pull request: CI checks the pins, the unit tests and the
+   workflows. A run of CI started by hand on the branch builds every group on every platform with the
+   caches, extracts each profile with `consume/fetch_deps.py`, scans the prefixes and builds the consumer
+   project. Run one group locally with `python build.py build --platform ... --group ...`.
+6. After merge, CI on `main` builds and tests the commit again and attests its archives. A release needs a
+   green run of CI on `main` for the exact commit whose artifacts have not expired (14 days); run CI on
+   `main` by hand otherwise. Running it with the cache switched off checks that everything still builds
+   from scratch (the monthly run does the same).
 7. **Tag and release.** A maintainer listed in `.github/TAGGERS` signs and pushes the tag on that commit:
    `git tag -s stack-<N> <commit> -m "stack-<N>"` then `git push origin stack-<N>`. The tag name must be
    `stack-` plus `pins.json`'s `stack`. The release workflow checks the tag (annotated, signature
-   verified by GitHub, on `main`), builds everything from scratch without caches, assembles
-   manifest, `SHA256SUMS` and SBOM, runs the profile tests on clean runners, attests every asset and
+   verified by GitHub, on `main`), takes the archives of that CI run after checking their attestations
+   (signed by `build-platform.yml` on `main` at the commit), assembles manifest, `SHA256SUMS` and SBOM, runs the profile tests on clean runners, attests every asset and
    puts them into a draft release. A maintainer approves the `release` environment; the publish job
    re-hashes the draft's assets, checks their attestations and publishes. The release is immutable.
 
