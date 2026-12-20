@@ -66,9 +66,11 @@ build() {
 }
 
 start=$(date +%s)
+# No OpenMP evaluator: it would make OpenSubdiv, and every OpenUSD library linking it,
+# need GCC's libgomp, which the prefix does not ship and a system may not have.
 build opensubdiv https://github.com/PixarAnimationStudios/OpenSubdiv "$osd_tag" "$osd" \
     -DBUILD_SHARED_LIBS=ON -DNO_TUTORIALS=1 -DNO_EXAMPLES=1 -DNO_REGRESSION=1 -DNO_TESTS=1 -DNO_DOC=1 \
-    -DNO_CLEW=1 -DNO_CUDA=1 -DNO_OPENCL=1 -DNO_DX=1 -DNO_PTEX=1 -DNO_GLFW=1 -DNO_TBB=1
+    -DNO_CLEW=1 -DNO_CUDA=1 -DNO_OPENCL=1 -DNO_DX=1 -DNO_PTEX=1 -DNO_GLFW=1 -DNO_TBB=1 -DNO_OMP=1
 mkdir -p "$osd/share/licenses/opensubdiv"
 cp "$work/src/opensubdiv/LICENSE.txt" "$osd/share/licenses/opensubdiv/"
 build materialx https://github.com/AcademySoftwareFoundation/MaterialX "$mtlx_tag" "$mtlx" \
