@@ -13,7 +13,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from deps_lib import archive, pins as pinlib, scan  # noqa: E402
 
-BUILD_MACHINE_MARKERS = ["/__w/", "/Users/runner/", "/home/runner/", "D:/a/", "D:\\a\\", "/github/workspace", "/tmp/prism"]
+# The workspace of the build jobs, not the runner's home or work folder: the prefix under test is extracted
+# below those, so its own path legitimately appears in files that record the install location.
+BUILD_MACHINE_MARKERS = ["/__w/prism-rt-deps/", "/Users/runner/work/prism-rt-deps/", "/home/runner/work/prism-rt-deps/",
+                         "D:/a/prism-rt-deps/", "D:\\a\\prism-rt-deps\\", "/hostedtoolcache/", "/github/workspace",
+                         "/tmp/prism"]
 
 
 def main() -> int:

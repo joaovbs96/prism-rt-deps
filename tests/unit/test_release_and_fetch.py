@@ -83,7 +83,10 @@ class ReleaseAndFetchTest(unittest.TestCase):
         script = ROOT / "tests" / "consumer" / "check_prefix.py"
         ok = subprocess.run([sys.executable, str(script), str(prefix)], capture_output=True, text=True)
         self.assertEqual(ok.returncode, 0, ok.stderr)
-        write(prefix / "lib" / "cmake" / "bad.cmake", "set(P /__w/x/y)")
+        write(prefix / "lib" / "cmake" / "own.cmake", f"set(P {prefix}/share)")
+        own = subprocess.run([sys.executable, str(script), str(prefix)], capture_output=True, text=True)
+        self.assertEqual(own.returncode, 0, own.stderr)
+        write(prefix / "lib" / "cmake" / "bad.cmake", "set(P /__w/prism-rt-deps/prism-rt-deps/build)")
         bad = subprocess.run([sys.executable, str(script), str(prefix)], capture_output=True, text=True)
         self.assertEqual(bad.returncode, 1)
         self.assertIn("bad.cmake", bad.stderr)
