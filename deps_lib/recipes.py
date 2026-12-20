@@ -146,6 +146,10 @@ def group_packages(pins: dict, platform: str, group: str) -> list[dict]:
             cpython = pins["python"]["linux_package"]["cpython"]["version"] if platform.startswith("linux") \
                 else pins["python"]["macos_package"]["cpython"] if platform.startswith("macos") else pins["python"]["version"]
             out.append({"name": "cpython", "version": cpython})
+            if platform.startswith("linux"):
+                # linked statically into CPython's extension modules
+                out += [{"name": lib["name"], "version": lib["version"]}
+                        for lib in pins["python"]["linux_package"].get("static_libraries", [])]
         return out
     if group == "mdl":
         return [{"name": "mdl-sdk", "version": pins["mdl_sdk"]["version"]}]

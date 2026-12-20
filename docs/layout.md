@@ -51,6 +51,10 @@ without hashes (an archive cannot hold its own).
 | OpenColorIO, OpenEXR, Imath, pystring, OpenJPH, MDL SDK | BSD | MDL SDK `LICENSE_THIRDPARTY.md` shipped |
 | zlib, minizip-ng | zlib | |
 | libdeflate, fmt, robin-map, expat, yaml-cpp | MIT | |
+| libffi | MIT | Linux: linked statically into CPython's `_ctypes` |
+| bzip2 | bzip2-1.0.6 | Linux: linked statically into CPython's `_bz2` |
+| xz (liblzma) | 0BSD | Linux: linked statically into CPython's `_lzma` |
+| libuuid (util-linux) | BSD-3-Clause | Linux: linked statically into CPython's `_uuid` |
 | zstd | BSD-3-Clause (dual with GPLv2: BSD taken) | |
 | libjpeg-turbo | IJG, BSD-3-Clause, zlib | `README.ijg` shipped |
 | libpng, libtiff, libwebp | their own permissive licences | libwebp `PATENTS` shipped |

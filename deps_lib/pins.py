@@ -210,6 +210,8 @@ def iter_sources(pins: dict) -> list[dict]:
     lc = pins["python"]["linux_package"]["cpython"]
     add("cpython-linux", lc["version"], f"https://www.python.org/ftp/python/{lc['version']}/{lc['archive']}",
         "sha256", lc["sha256"], "source", ["linux-x86_64"])
+    for lib in pins["python"]["linux_package"].get("static_libraries", []):
+        add(lib["name"], lib["version"], lib["url"], "sha256", lib["sha256"], "source", ["linux-x86_64"])
     mc = pins["python"]["macos_package"]
     add("cpython-macos", mc["cpython"],
         f"https://github.com/astral-sh/python-build-standalone/releases/download/{mc['release']}/{mc['archive']}".replace("+", "%2B"),

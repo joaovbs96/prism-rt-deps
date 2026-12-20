@@ -82,10 +82,69 @@ if [ -n "$zlib" ]; then
     # rewrites run paths relative to the package).
     cppflags="-I$zlib/include" ldflags="-L$zlib/lib -Wl,-rpath,$zlib/lib"
 fi
-# sqlite3 off: the manylinux image has its own SQLite in /opt/_internal, which the
-# module would link through an absolute run path outside the prefix.
+# libffi, bzip2, liblzma and libuuid (pins.json python.linux_package.static_libraries)
+# as position-independent static libraries in the work tree, linked into
+# _ctypes, _bz2, _lzma and _uuid: the system's copies have different sonames
+# on other distributions, so the extension modules must not need them.
+static="$work/static"
+rm -rf "$static" "$work/static-src"
+mkdir -p "$static/include" "$static/lib" "$work/static-src" "$prefix/share/licenses"
+while read -r name lib_version url lib_sha256 licences; do
+    lib_archive="$work/downloads/$(basename "$url")"
+    if [ ! -f "$lib_archive" ]; then
+        mkdir -p "$work/downloads"
+        curl -fsSL --retry 2 -o "$lib_archive.part" "$url"
+        mv "$lib_archive.part" "$lib_archive"
+    fi
+    echo "$lib_sha256  $lib_archive" | sha256sum -c --status ||
+        { echo "error: $lib_archive does not match pins.json's SHA-256" >&2; exit 1; }
+    mkdir "$work/static-src/$name"
+    tar -xf "$lib_archive" -C "$work/static-src/$name" --strip-components=1
+    lib_src="$work/static-src/$name"
+    echo "== $name $lib_version (static)"
+    lib_cflags="-O2 -fPIC $cflags"
+    case $name in
+    libffi)
+        (cd "$lib_src" && ./configure --prefix="$static" --libdir="$static/lib" --disable-shared --enable-static \
+            --with-pic --disable-docs --disable-multi-os-directory CFLAGS="$lib_cflags" &&
+         make -j "$jobs" && make install) > "$work/$name.log" 2>&1 ;;
+    bzip2)
+        (cd "$lib_src" && make -j "$jobs" libbz2.a CFLAGS="$lib_cflags -D_FILE_OFFSET_BITS=64" &&
+         cp libbz2.a "$static/lib/" && cp bzlib.h "$static/include/") > "$work/$name.log" 2>&1 ;;
+    xz)
+        (cd "$lib_src" && ./configure --prefix="$static" --libdir="$static/lib" --disable-shared --enable-static \
+            --with-pic --disable-xz --disable-xzdec --disable-lzmadec --disable-lzmainfo --disable-lzma-links \
+            --disable-scripts --disable-doc --disable-nls CFLAGS="$lib_cflags" &&
+         make -j "$jobs" -C src/liblzma && make -C src/liblzma install) > "$work/$name.log" 2>&1 ;;
+    libuuid)
+        (cd "$lib_src" && ./configure --prefix="$static" --libdir="$static/lib" --disable-shared --enable-static \
+            --with-pic --disable-all-programs --enable-libuuid --disable-nls --without-systemd --without-python \
+            --disable-bash-completion --disable-asciidoc --disable-poman CFLAGS="$lib_cflags" &&
+         make -j "$jobs" libuuid.la && mkdir -p "$static/include/uuid" && cp libuuid/src/uuid.h "$static/include/uuid/" &&
+         cp .libs/libuuid.a "$static/lib/") > "$work/$name.log" 2>&1 ;;
+    *) echo "error: no build for $name" >&2; exit 1 ;;
+    esac || { tail -40 "$work/$name.log"; exit 1; }
+    mkdir -p "$prefix/share/licenses/$name"
+    for licence in ${licences//,/ }; do cp "$lib_src/$licence" "$prefix/share/licenses/$name/"; done
+done < <(python3 -I - "$repo/pins.json" <<'EOF'
+import json, sys
+for lib in json.load(open(sys.argv[1]))["python"]["linux_package"]["static_libraries"]:
+    print(lib["name"], lib["version"], lib["url"], lib["sha256"], ",".join(lib["licences"]))
+EOF
+)
+for a in libffi.a libbz2.a liblzma.a libuuid.a; do [ -f "$static/lib/$a" ] || { echo "error: $static/lib/$a was not built" >&2; exit 1; }; done
+
+# sqlite3 and crypt off: the manylinux image has its own SQLite in /opt/_internal,
+# which the module would link through an absolute run path outside the prefix,
+# and libcrypt.so.1 is an optional compatibility package on newer systems;
+# nothing the stack runs needs either module.
 (cd "$src" && ./configure --prefix="$prefix" --enable-shared --with-ensurepip=install \
-    CFLAGS="$cflags${CFLAGS:+ $CFLAGS}" CPPFLAGS="$cppflags" LDFLAGS="$ldflags" py_cv_module__sqlite3=n/a) \
+    CFLAGS="$cflags${CFLAGS:+ $CFLAGS}" CPPFLAGS="$cppflags" LDFLAGS="$ldflags" \
+    LIBFFI_CFLAGS="-I$static/include" LIBFFI_LIBS="$static/lib/libffi.a" \
+    BZIP2_CFLAGS="-I$static/include" BZIP2_LIBS="$static/lib/libbz2.a" \
+    LIBLZMA_CFLAGS="-I$static/include" LIBLZMA_LIBS="$static/lib/liblzma.a" \
+    LIBUUID_CFLAGS="-I$static/include/uuid" LIBUUID_LIBS="$static/lib/libuuid.a" \
+    py_cv_module__sqlite3=n/a py_cv_module__crypt=n/a) \
     > "$work/python.configure.log" 2>&1 || { tail -40 "$work/python.configure.log"; exit 1; }
 make -C "$src" -j "$jobs" > "$work/python.build.log" 2>&1 || { tail -40 "$work/python.build.log"; exit 1; }
 make -C "$src" install > "$work/python.install.log" 2>&1 || { tail -40 "$work/python.install.log"; exit 1; }
@@ -100,6 +159,12 @@ cp "$src/Doc/license.rst" "$prefix/share/licenses/cpython/license.rst"
 "$prefix/bin/python3" -I -c "import ctypes, bz2, lzma, zlib, _uuid, pyexpat, _decimal" ||
     { echo "error: a standard module the package needs did not build" >&2; grep -A12 -i 'necessary bits' "$work/python.build.log" >&2; exit 1; }
 grep -A12 -i -E 'necessary bits|failed to build|missing' "$work/python.build.log" || true
+# None of them is needed from the system.
+for module in "$prefix/lib/python$series/lib-dynload"/*.so; do
+    if readelf -d "$module" | grep -E 'NEEDED.*\[lib(ffi|bz2|lzma|uuid|crypt|sqlite3)\.so' >&2; then
+        echo "error: $module links a system library" >&2; exit 1
+    fi
+done
 echo "built $prefix in $(( $(date +%s) - start )) s"
 
 [ $packages = 1 ] || exit 0
