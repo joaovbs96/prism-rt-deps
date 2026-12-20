@@ -18,6 +18,10 @@ target_compile_features(consumer PRIVATE cxx_std_20)
 target_link_libraries(consumer PRIVATE TBB::tbb OpenImageIO::OpenImageIO OpenColorIO::OpenColorIO embree OpenImageDenoise)
 
 if(CONSUMER_USD)
+  if(CONSUMER_USD_IMAGING)
+    # garch links OpenGL::GL, which pxrConfig.cmake leaves to its consumers to find.
+    find_package(OpenGL REQUIRED)
+  endif()
   find_package(pxr REQUIRED)
   find_package(MaterialX REQUIRED)
   target_compile_definitions(consumer PRIVATE CONSUMER_USD=1)

@@ -48,7 +48,7 @@ int main() {
     if (!doc) { std::puts("materialx: no document"); ++failures; }
 #endif
 #ifdef CONSUMER_USD_IMAGING
-    if (pxr::HdxTokens->colorCorrectionTask.IsEmpty()) { std::puts("hdx: no tokens"); ++failures; }
+    if (pxr::HdxPrimitiveTokens->colorCorrectionTask.IsEmpty()) { std::puts("hdx: no tokens"); ++failures; }
     if (pxr::UsdImagingGLEngine::GetRendererPlugins().empty()) { std::puts("usdImagingGL: no renderer plugins"); ++failures; }
 #endif
 
