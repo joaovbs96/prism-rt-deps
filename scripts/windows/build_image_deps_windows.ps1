@@ -110,7 +110,7 @@ function Get-Source($package) {
         # Symbolic links (test fixtures in some archives) cannot be created without a privilege; any other
         # error is fatal.
         $saved = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-        $messages = & tar.exe -xzf $archive -C $part --strip-components=1 2>&1 | ForEach-Object { "$_" }
+        $messages = & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $part --strip-components=1 2>&1 | ForEach-Object { "$_" }
         $ErrorActionPreference = $saved
         $other = @($messages | Where-Object { $_ -and $_ -notmatch "Can't create|Error exit delayed" })
         if ($other.Count) { throw "unpacking $archive failed: $($other -join '; ')" }

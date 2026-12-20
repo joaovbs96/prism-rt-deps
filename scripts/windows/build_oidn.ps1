@@ -76,7 +76,8 @@ Get-Verified "https://github.com/RenderKit/oidn/releases/download/$($oidn.tag)/o
     $archive $oidn.source_sha256
 $source = Join-Path $WorkDir "oidn-$($oidn.version)"
 if (-not (Test-Path -LiteralPath (Join-Path $source "CMakeLists.txt"))) {
-    tar -xzf $archive -C $WorkDir
+    # The tar of Git for Windows reads "D:" as a host name; use the one of Windows.
+    & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $WorkDir
     if ($LASTEXITCODE -ne 0) { throw "tar failed on $archive" }
 }
 
