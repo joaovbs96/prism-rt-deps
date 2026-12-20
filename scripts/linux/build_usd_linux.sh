@@ -94,5 +94,7 @@ cmake --build "$src/build" --target install -j "$jobs" > "$work/openusd.build.lo
 [ $usdview = OFF ] || cp "$src/pxr/usdImaging/bin/usdview/usdview.py" "$prefix/lib/python/usdview.py"
 mkdir -p "$prefix/share/licenses/openusd"
 cp "$src/LICENSE.txt" "$src/NOTICE.txt" "$prefix/share/licenses/openusd/"
+# The build image keeps its X11 libraries in /usr/lib64; other distributions do not, so link them by name.
+sed -i 's|/usr/lib64/lib\([A-Za-z0-9]*\)\.so|\1|g' "$prefix/cmake/pxrTargets.cmake"
 [ ! -d "$prefix/include/tbb" ] || { echo "error: legacy TBB headers in the OpenUSD install" >&2; exit 1; }
 echo "built $prefix in $(( $(date +%s) - start )) s"
