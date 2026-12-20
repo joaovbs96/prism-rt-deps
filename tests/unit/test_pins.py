@@ -39,7 +39,7 @@ class PinsTest(unittest.TestCase):
 
     def test_release_title_names_headline_versions(self):
         self.assertEqual(pinlib.release_title(self.pins),
-                         "stack-1: OpenUSD 26.08, MaterialX 1.39.5, MDL SDK 2026.0.2, OpenImageIO 3.1.14.0, OpenColorIO 2.6.0")
+                         "stack-1: OpenUSD 26.11.1, MaterialX 1.39.6, MDL SDK 2026.0.2, OpenImageIO 3.1.14.0, OpenColorIO 2.6.0")
 
 
 class SchemaFilesTest(unittest.TestCase):

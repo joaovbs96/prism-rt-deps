@@ -110,18 +110,18 @@
     ]
   },
   "openusd": {
-    "version": "26.08",
-    "tag": "v26.08",
+    "version": "26.11.1",
+    "tag": "v26.11.1",
     "repository": "PixarAnimationStudios/OpenUSD",
-    "commit": "ee47c679abde5b467a7b6a41f3b2285564a4222e",
-    "source_sha512": "82f7bb4f77b295be79cd36f591f242276d36c0d589b0fca383344c27e70daf7e29151bf587528bb2fc2b2a8b974387a253993ace3caf5f79ae70f9ebbc71cf1a"
+    "commit": "96c1989167d2aaab5bd34627f32a321a6b79866b",
+    "source_sha512": "515911bb5dcd18511115855ba10dc0578cfd2104e124bd838c9cb5727901d1188ed5ee215ac9e5a47cfef62a178aeb6972e6a7e3d15bb9d166454830e8ddcca0"
   },
   "materialx": {
-    "version": "1.39.5",
-    "tag": "v1.39.5",
+    "version": "1.39.6",
+    "tag": "v1.39.6",
     "repository": "AcademySoftwareFoundation/MaterialX",
-    "commit": "7b64921ef1d42f2d57871e9d2c43dc11f041f26b",
-    "source_sha512": "a9af568dd2918a2679de1727295178a3155cb63a1b1a58eec0ff2bf804031e716918c036546916cfdab2ef1fcbe3cc2edc34037a082f7a50f0c6852236b8e449"
+    "commit": "670d0928feb760bdc7c52f86690aa0837afe35cd",
+    "source_sha512": "deeb47454354c683a57ae802937fff8427ac93562e581bcbad5a0cbd7b0e62451ae8314bac6a7a9fdf379a170261b3169659019364030f86d5530e1fef01ac66"
   },
   "opensubdiv": {
     "version": "3.6.1",
