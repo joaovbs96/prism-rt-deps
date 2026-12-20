@@ -97,5 +97,9 @@ if ($LASTEXITCODE -ne 0) { throw "OIDN install failed" }
 if (Get-ChildItem -LiteralPath (Join-Path $Prefix "bin") -Filter "tbb*.dll" -ErrorAction SilentlyContinue) {
     throw "$Prefix\bin contains a tbb DLL; OIDN must use PrismRT's oneTBB"
 }
+$licences = Join-Path $Prefix "share\licenses\oidn"
+New-Item -ItemType Directory -Force -Path $licences | Out-Null
+Copy-Item -LiteralPath (Join-Path $source "LICENSE.txt") -Destination $licences
+Get-ChildItem -Path (Join-Path $source "third-party-programs*.txt") -ErrorAction SilentlyContinue | Copy-Item -Destination $licences
 Write-Host "OIDN $($oidn.version) (CPU device) installed to $Prefix"
 Get-ChildItem -LiteralPath (Join-Path $Prefix "bin") -Filter "*.dll" | ForEach-Object { Write-Host "  $($_.Name)" }

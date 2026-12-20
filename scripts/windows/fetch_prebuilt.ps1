@@ -43,12 +43,19 @@ function Get-Zip([string] $url, [string] $name, [string] $sha512 = "") {
 if ($Components -contains "tbb") {
     $zip = Get-Zip "https://github.com/uxlfoundation/oneTBB/releases/download/v$TbbVersion/oneapi-tbb-$TbbVersion-win.zip" "tbb.zip" $deps.onetbb.windows_sha512
     Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $Prefix "tbb") -Force
+    $tbbRoot = Join-Path $Prefix "tbb\oneapi-tbb-$TbbVersion"
+    $licences = Join-Path $tbbRoot "share\licenses\onetbb"
+    New-Item -ItemType Directory -Force -Path $licences | Out-Null
+    Copy-Item -LiteralPath (Join-Path $tbbRoot "LICENSE.txt"), (Join-Path $tbbRoot "third-party-programs.txt") -Destination $licences
 }
 
 # Embree: the zip has no top-level folder.
 if ($Components -contains "embree") {
     $zip = Get-Zip "https://github.com/embree/embree/releases/download/v$EmbreeVersion/embree-$EmbreeVersion.x64.windows.zip" "embree.zip" $deps.embree.windows_sha512
     Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $Prefix "embree") -Force
+    $licences = Join-Path $Prefix "embree\share\licenses\embree"
+    New-Item -ItemType Directory -Force -Path $licences | Out-Null
+    Copy-Item -Path (Join-Path $Prefix "embree\doc\LICENSE.txt"), (Join-Path $Prefix "embree\doc\third-party-programs*.txt") -Destination $licences
 }
 
 # MDL SDK: keep only what PrismRT compiles and runs against.
