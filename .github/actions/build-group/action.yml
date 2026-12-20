@@ -78,6 +78,19 @@ runs:
         name: root-${{ inputs.platform }}
         path: build/root
 
+    # OIDN's Metal device compiles Metal shaders: Xcode 26 and newer ship the Metal Toolchain as a
+    # separate component.
+    - name: Metal Toolchain
+      if: runner.os == 'macOS' && inputs.group == 'base' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        if xcrun metal --version > /dev/null 2>&1; then
+          echo "Metal Toolchain present"
+        else
+          xcodebuild -downloadComponent MetalToolchain
+        fi
+        xcrun metal --version
+
     - name: Build
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
