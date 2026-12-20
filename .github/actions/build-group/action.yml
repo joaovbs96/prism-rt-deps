@@ -57,6 +57,10 @@ runs:
         python build.py validate-pins
         echo "key=$(python build.py cache-key --platform "$PLATFORM" --group "$GROUP")" >> "$GITHUB_OUTPUT"
         { echo 'paths<<EOF'; python build.py cache-paths --platform "$PLATFORM" --group "$GROUP"; echo EOF; } >> "$GITHUB_OUTPUT"
+        if [ "$GROUP" != base ]; then
+          echo "base_key=$(python build.py cache-key --platform "$PLATFORM" --group base)" >> "$GITHUB_OUTPUT"
+          { echo 'base_paths<<EOF'; python build.py cache-paths --platform "$PLATFORM" --group base; echo EOF; } >> "$GITHUB_OUTPUT"
+        fi
         mkdir -p build/root build/out build/work
 
     - name: Restore the cache
@@ -68,9 +72,18 @@ runs:
         key: ${{ steps.setup.outputs.key }}
 
     # Packaging reads the base group's prefixes too (paths into them are relocated), so the base root is
-    # needed even when this group's cache hits.
-    - name: Build root of the base group
-      if: inputs.group != 'base'
+    # needed even when this group's cache hits. It comes from the base group's cache entry, or from the
+    # base job's artifact (kept two days) when that entry is missing or the cache is off.
+    - name: Build root of the base group from the cache
+      id: base-cache
+      if: inputs.group != 'base' && inputs.cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.setup.outputs.base_paths }}
+        key: ${{ steps.setup.outputs.base_key }}
+
+    - name: Build root of the base group from the base job
+      if: inputs.group != 'base' && steps.base-cache.outputs.cache-hit != 'true'
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: root-${{ inputs.platform }}
