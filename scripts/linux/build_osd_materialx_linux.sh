@@ -82,6 +82,9 @@ build materialx https://github.com/AcademySoftwareFoundation/MaterialX "$mtlx_ta
 mkdir -p "$mtlx/share/licenses/materialx"
 cp "$work/src/materialx/LICENSE" "$mtlx/share/licenses/materialx/"
 [ ! -f "$work/src/materialx/THIRD-PARTY.md" ] || cp "$work/src/materialx/THIRD-PARTY.md" "$mtlx/share/licenses/materialx/"
+# MaterialX installs these at its prefix's top level, where every group's files meet; the licence
+# and notice are kept in share/licenses/materialx.
+rm -f "$mtlx/LICENSE" "$mtlx/THIRD-PARTY.md" "$mtlx/README.md" "$mtlx/CHANGELOG.md"
 for config in "$osd/lib/cmake/OpenSubdiv" "$mtlx/lib/cmake/MaterialX" "$mtlx/libraries"; do
     [ -d "$config" ] || { echo "error: missing $config" >&2; exit 1; }
 done
