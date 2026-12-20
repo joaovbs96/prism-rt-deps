@@ -11,6 +11,8 @@ param(
     [string[]] $Components = @("tbb", "embree", "mdl")
 )
 $ErrorActionPreference = "Stop"
+# powershell -File passes "tbb,embree" as one string.
+$Components = @($Components | ForEach-Object { $_ -split "," })
 Import-Module (Join-Path $PSScriptRoot "deps.psm1") -Force
 $deps = Get-PrismDeps
 $TbbVersion = $deps.onetbb.version
