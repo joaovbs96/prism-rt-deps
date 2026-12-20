@@ -8,8 +8,8 @@
 # Static libraries only (core, glsl, msl and the C API's header, which names
 # the version), Release, no CLI and no tests, for PrismRT's deployment target
 # (CMAKE_OSX_DEPLOYMENT_TARGET in CMakeLists.txt). The Metal device links
-# them into libprism; the licence is copied to the prefix's top level and is
-# also in the package's share/licenses/SPIRV-Cross.
+# them into libprism; the licence is copied to the prefix's
+# share/licenses/spirv-cross/, where the packager collects it.
 #
 # Afterwards point PrismRT at it: PRISM_SPIRV_CROSS_ROOT=<prefix>.
 #
@@ -68,7 +68,8 @@ cmake -S "$src" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL
     > "$work/spirv-cross.configure.log" 2>&1 || { tail -40 "$work/spirv-cross.configure.log"; exit 1; }
 cmake --build "$build" -j "$jobs" > "$work/spirv-cross.build.log" 2>&1 || { tail -40 "$work/spirv-cross.build.log"; exit 1; }
 cmake --install "$build" > "$work/spirv-cross.install.log" 2>&1
-cp "$src/LICENSE" "$prefix/LICENSE"
+mkdir -p "$prefix/share/licenses/spirv-cross"
+cp "$src/LICENSE" "$prefix/share/licenses/spirv-cross/"
 
 for name in core glsl msl; do
     [ -f "$prefix/lib/libspirv-cross-$name.a" ] ||

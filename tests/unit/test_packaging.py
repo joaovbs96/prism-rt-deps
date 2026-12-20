@@ -152,6 +152,20 @@ class RunPathTest(unittest.TestCase):
                          ["$ORIGIN", "/opt/other/lib"])
         self.assertEqual(elf.rewrite_entries("lib/a.so", ["$ORIGIN/../lib64"], self.ROOTS), ["$ORIGIN/../lib64"])
 
+    def test_readelf_is_needed_only_for_elf_files(self):
+        # Without readelf (macOS hosts), a tree without ELF files has nothing to check; one with an
+        # ELF file is still reported, never passed unchecked.
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(elf.shutil, "which", return_value=None):
+            write(Path(tmp) / "lib/notes.txt", "text")
+            self.assertEqual(elf.relative_runpaths(tmp, ["lib/notes.txt"], []), ([], []))
+            (Path(tmp) / "lib/liba.so").write_bytes(b"\x7fELF" + bytes(60))
+            changed, problems = elf.relative_runpaths(tmp, ["lib/notes.txt", "lib/liba.so"], [])
+            self.assertEqual(changed, [])
+            self.assertEqual(len(problems), 1)
+            self.assertIn("readelf not found", problems[0])
+
     def test_prefix_of_a_name_is_not_a_component(self):
         # /b/root/oidn-2.5.10 is not under /b/root/oidn-2.5.1; the build root itself still maps it
         self.assertEqual(elf.rewrite_entries("lib/a.so", ["/b/root/oidn-2.5.10/lib"], self.ROOTS),

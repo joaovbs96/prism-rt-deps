@@ -86,7 +86,7 @@ RECIPES: dict[str, dict[str, dict]] = {
         "usd-nopy": {"todo": "build_usd_stack_macos.sh has no option for OpenUSD without Python, GL and usdview"},
         "mdl": {
             "steps": [
-                ["bash", "{scripts}/fetch_clang_macos.sh", "{work}/clang", "{work}/tools"],
+                ["bash", "{scripts}/build_clang_macos.sh", "{work}/clang", "{work}/tools", "{jobs}"],
                 ["bash", "{unix}/build_mdl_sdk.sh", "{work}/mdl", "{root}", "{glob:image-deps-*}",
                  "{glob:{work}/tools/clang-*/bin/clang}", "{jobs}"],
             ],

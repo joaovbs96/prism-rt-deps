@@ -49,6 +49,23 @@ class RetryTest(unittest.TestCase):
         tools_before = recipes.cache_key(pins, "linux-x86_64", "tools", build.REPO)
         self.assertEqual(tools_before, recipes.cache_key(changed, "linux-x86_64", "tools", build.REPO))
 
+    def test_failed_group_exits_non_zero(self):
+        # The process's exit code, as CI sees it: a failing step, and a group
+        # whose steps succeed but whose components are missing.
+        import subprocess, sys, tempfile, textwrap
+        for steps, components in (([["sh", "-c", "exit 3"]], ["fake-*"]), ([["true"]], ["missing-*"])):
+            with tempfile.TemporaryDirectory() as tmp:
+                driver = textwrap.dedent(f"""
+                    import sys
+                    sys.path.insert(0, {str(build.REPO)!r})
+                    import build
+                    build.recipes.RECIPES["macos-arm64"]["fake"] = {{"steps": {steps!r}, "components": {components!r}}}
+                    sys.exit(build.main(["build", "--platform", "macos-arm64", "--group", "fake", "--work", {tmp + "/w"!r},
+                                         "--root", {tmp + "/r"!r}, "--out", {tmp + "/o"!r}, "--no-retry"]))
+                    """)
+                result = subprocess.run([sys.executable, "-I", "-c", driver], capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0, f"{steps}: {result.stdout}{result.stderr}")
+
     def test_todo_group_is_reported(self):
         with self.assertRaises(NotImplementedError):
             build.recipes.raw_steps("macos-arm64", "usd-nopy")

@@ -127,6 +127,8 @@ if [ "$usd_only" = 0 ]; then
         -DBUILD_SHARED_LIBS=ON -DNO_TUTORIALS=1 -DNO_EXAMPLES=1 -DNO_REGRESSION=1 -DNO_TESTS=1 \
         -DNO_DOC=1 -DNO_CLEW=1 -DNO_CUDA=1 -DNO_OPENCL=1 -DNO_DX=1 -DNO_PTEX=1 -DNO_GLFW=1 -DNO_TBB=1
     cmake --build "$osd_src/build" --target install "${parallel[@]}"
+    mkdir -p "$osd_prefix/share/licenses/opensubdiv"
+    cp "$osd_src/LICENSE.txt" "$osd_prefix/share/licenses/opensubdiv/"
 
     mtlx_src="$source_dir/MaterialX"
     clone https://github.com/AcademySoftwareFoundation/MaterialX "$mtlx_tag" "$mtlx_src"
@@ -137,6 +139,12 @@ if [ "$usd_only" = 0 ]; then
         -DMATERIALX_BUILD_VIEWER=OFF -DMATERIALX_BUILD_GRAPH_EDITOR=OFF -DMATERIALX_BUILD_RENDER=ON \
         -DMATERIALX_BUILD_TESTS=OFF -DMATERIALX_INSTALL_PYTHON=OFF -DMATERIALX_BUILD_DOCS=OFF
     cmake --build "$mtlx_src/build" --target install "${parallel[@]}"
+    mkdir -p "$mtlx_prefix/share/licenses/materialx"
+    cp "$mtlx_src/LICENSE" "$mtlx_prefix/share/licenses/materialx/"
+    [ ! -f "$mtlx_src/THIRD-PARTY.md" ] || cp "$mtlx_src/THIRD-PARTY.md" "$mtlx_prefix/share/licenses/materialx/"
+    # MaterialX installs its licence, notices, README and change log at the
+    # prefix's top level, where they would collide in the merged prefix.
+    rm -f "$mtlx_prefix/LICENSE" "$mtlx_prefix/THIRD-PARTY.md" "$mtlx_prefix/README.md" "$mtlx_prefix/CHANGELOG.md"
 fi
 
 # OpenColorIO as hdx links it. The image libraries' OpenColorIO is shared; a
@@ -187,10 +195,14 @@ echo "OpenColorIO for hdx: $ocio_libraries"
 # any Python of that version.
 usd_src="$source_dir/OpenUSD"
 clone https://github.com/PixarAnimationStudios/OpenUSD "$usd_tag" "$usd_src"
+# The scripts and pxrConfig.cmake name the shipped Python (a venv's base), as
+# on Linux; the venv's modules stay importable for the build.
+interpreter="$python_root/bin/python3"
+export PYTHONPATH="$("$python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')${PYTHONPATH:+:$PYTHONPATH}"
 cmake -S "$usd_src" -B "$usd_src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$usd_prefix" \
-    -DPython3_EXECUTABLE="$python" -DPython3_ROOT_DIR="$python_root" \
-    -DPXR_PY_UNDEFINED_DYNAMIC_LOOKUP=ON -DPXR_PYTHON_SHEBANG="$python" -DPYSIDEUICBINARY="$uic" \
+    -DPython3_EXECUTABLE="$interpreter" -DPython3_ROOT_DIR="$python_root" \
+    -DPXR_PY_UNDEFINED_DYNAMIC_LOOKUP=ON -DPXR_PYTHON_SHEBANG="$interpreter" -DPYSIDEUICBINARY="$uic" \
     -DTBB_DIR="$tbb_root/lib/cmake/TBB" -DPXR_FIND_TBB_IN_CONFIG=ON \
     -DPXR_PYTHON_INSTALL_DIR=lib/python \
     -DOpenSubdiv_DIR="$osd_prefix/lib/cmake/OpenSubdiv" \
@@ -223,8 +235,10 @@ fi
 [ -d "$usd_prefix/lib/python/pxr/Usdviewq" ] || fail "usdview was not built (PySide6 or PyOpenGL missing?)"
 
 # The package script needs usdview's entry point as a module, and the
-# packages ship OpenUSD's licence and notice, which the install does not copy.
+# packages ship OpenUSD's licence and notice, which the install does not copy,
+# in share/licenses/openusd/, where the packager collects them.
 cp "$usd_src/pxr/usdImaging/bin/usdview/usdview.py" "$usd_prefix/lib/python/usdview.py"
-cp "$usd_src/LICENSE.txt" "$usd_prefix/LICENSE.txt"
-[ ! -f "$usd_src/NOTICE.txt" ] || cp "$usd_src/NOTICE.txt" "$usd_prefix/NOTICE.txt"
+mkdir -p "$usd_prefix/share/licenses/openusd"
+cp "$usd_src/LICENSE.txt" "$usd_prefix/share/licenses/openusd/"
+[ ! -f "$usd_src/NOTICE.txt" ] || cp "$usd_src/NOTICE.txt" "$usd_prefix/share/licenses/openusd/"
 echo "OpenUSD $usd_tag installed in $usd_prefix"

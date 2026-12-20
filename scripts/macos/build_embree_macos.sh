@@ -8,8 +8,9 @@
 # scripts/macos/build_onetbb_macos.sh builds: the process loads one oneTBB), no ISPC,
 # no tutorials, for PrismRT's deployment target (CMAKE_OSX_DEPLOYMENT_TARGET
 # in CMakeLists.txt), which the wheel's platform tag names. The licence and
-# the third-party notices are copied to the prefix's top level, where the
-# wheel and the packages collect them. Windows uses the binary release
+# the third-party notices are copied to the prefix's share/licenses/embree/,
+# where the packager collects them (at the top level oneTBB's, Embree's and
+# OIDN's would collide in the merged prefix). Windows uses the binary release
 # (scripts/windows/fetch_prebuilt.ps1).
 #
 # Afterwards point PrismRT at it: embree_DIR=<prefix>/lib/cmake/embree-<version>.
@@ -69,7 +70,8 @@ cmake -S "$src" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL
     > "$work/embree.configure.log" 2>&1 || { tail -40 "$work/embree.configure.log"; exit 1; }
 cmake --build "$build" -j "$jobs" > "$work/embree.build.log" 2>&1 || { tail -40 "$work/embree.build.log"; exit 1; }
 cmake --install "$build" > "$work/embree.install.log" 2>&1
-cp "$src/LICENSE.txt" "$src"/third-party-programs*.txt "$prefix/"
+mkdir -p "$prefix/share/licenses/embree"
+cp "$src/LICENSE.txt" "$src"/third-party-programs*.txt "$prefix/share/licenses/embree/"
 
 library="$prefix/lib/libembree4.4.dylib"
 minos=$(vtool -show-build "$library" | awk '/minos/ { print $2; exit }')

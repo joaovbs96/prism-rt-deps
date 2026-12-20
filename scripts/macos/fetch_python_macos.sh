@@ -47,6 +47,19 @@ echo "$sha256  $archive" | shasum -a 256 -c --status ||
 rm -rf "$prefix.part"
 mkdir -p "$prefix.part"
 tar -xzf "$archive" -C "$prefix.part" --strip-components=1
+# Tcl/Tk and what uses it (tkinter, IDLE, turtle): OpenUSD and usdview do not
+# use them (usdview is Qt), and the archive's Tcl extension libraries have
+# bare install names the packager refuses.
+part="$prefix.part"
+rm -rf "$part"/lib/libtcl*.dylib "$part"/lib/libtk*.dylib "$part"/lib/tcl[0-9]* "$part"/lib/tk[0-9]* \
+    "$part"/lib/itcl[0-9]* "$part"/lib/thread[0-9]* "$part"/bin/idle3* \
+    "$part/lib/python$minor/tkinter" "$part/lib/python$minor/idlelib" "$part/lib/python$minor/turtledemo" \
+    "$part/lib/python$minor/turtle.py" "$part/lib/python$minor"/lib-dynload/_tkinter.*.so
+# The licence (with those of the software CPython incorporates) in
+# share/licenses/cpython/, where the packager collects it.
+mkdir -p "$prefix.part/share/licenses/cpython"
+cp "$prefix.part/lib/python$minor/LICENSE.txt" "$prefix.part/share/licenses/cpython/LICENSE.txt"
 mv "$prefix.part" "$prefix"
 "$prefix/bin/python3" -c "import sys; assert sys.version.startswith('$version'), sys.version"
+! "$prefix/bin/python3" -I -c "import _tkinter" 2>/dev/null || { echo "error: $prefix still has Tcl/Tk" >&2; exit 1; }
 echo "installed $prefix"
