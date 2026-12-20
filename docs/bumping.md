@@ -88,10 +88,11 @@ forward to the fix. A draft that fails is deleted; its tag number is not reused 
 ## Adding a group, a platform or a library
 
 - Library: a pin section (or an `image_deps` entry in build order) with URL parts and a hash, a
-  licence entry, a recipe step in `deps_lib/recipes.py`, a line in `iter_sources` if it downloads
+  licence entry, a recipe step in `deps_lib/recipes.py` (and its pin in the unit that runs the step), a
+  line in `iter_sources` if it downloads
   something new, and a use of it in the consumer project.
-- Group: an entry in `pins.json` `groups`, its recipes on every platform, its profiles, and
-  `PIN_SECTIONS` in `deps_lib/recipes.py` (the cache key).
+- Group: an entry in `pins.json` `groups`, its recipes on every platform (steps, and units: each unit's
+  pins, scripts and links make its CI cache key), and its profiles.
 - Platform: `pins.json` `platforms`, a recipe table, a script folder, a runner in the workflows.
 - Raise `schema` (manifest, group description) only for changes consumers must notice.
 

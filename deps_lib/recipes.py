@@ -4,6 +4,12 @@ under the build root, and the packages the group ships.
 Steps are argument lists with placeholders, expanded by deps_lib/steps.py right before each step runs.
 A step may be marked "needs_python" (the usd-py312 builds on Windows and macOS read python from PATH).
 
+Units split a group's steps for the CI caches: each unit takes the next "steps" steps and leaves its
+"outputs" (patterns under the build root, or under {work}); it is cached under a key of its own, made
+of the "pins" it builds (sections or dotted paths of pins.json), its steps and scripts, and the keys of
+the units it "links" ("<unit>" in the same group, "<group>/<unit>" in another). Pins a unit's scripts
+read only to find a linked unit (oneTBB's version in the OpenUSD build) come in through that link.
+
 The Linux steps follow the manylinux build chain; the macOS and Windows steps follow the CI jobs of the
 scripts' origin. Entries with "todo" have no script yet.
 """
@@ -24,6 +30,10 @@ RECIPES: dict[str, dict[str, dict]] = {
                 ["bash", "{scripts}/build_tbb_embree_oidn_linux.sh", "{work}/cpu", "{root}", "{jobs}"],
             ],
             "components": ["image-deps-*", "onetbb-*", "embree-*", "oidn-*"],
+            "units": [
+                {"name": "image", "steps": 1, "outputs": ["image-deps-*"], "pins": ["image_deps"]},
+                {"name": "cpu", "steps": 1, "outputs": ["onetbb-*", "embree-*", "oidn-*"], "pins": ["onetbb", "embree", "oidn"]},
+            ],
         },
         "usd-nopy": {
             "steps": [
@@ -31,6 +41,11 @@ RECIPES: dict[str, dict[str, dict]] = {
                 ["bash", "{scripts}/build_usd_linux.sh", "--no-gpu", "--no-python", "{work}/usd", "{root}", "{jobs}"],
             ],
             "components": ["opensubdiv-*", "materialx-*", "openusd-*"],
+            "units": [
+                {"name": "osd-materialx", "steps": 1, "outputs": ["opensubdiv-*", "materialx-*"], "pins": ["opensubdiv", "materialx"]},
+                {"name": "usd", "steps": 1, "outputs": ["openusd-*"], "pins": ["openusd"],
+                 "links": ["osd-materialx", "base/image", "base/cpu"]},
+            ],
         },
         "usd-py312": {
             "steps": [
@@ -40,6 +55,12 @@ RECIPES: dict[str, dict[str, dict]] = {
                  "env": {"PRISM_PYTHON_ROOT": "{glob:python-*}"}},
             ],
             "components": ["python-*", "opensubdiv-*", "materialx-*", "openusd-*"],
+            "units": [
+                {"name": "python", "steps": 1, "outputs": ["python-*"], "pins": ["python"], "links": ["base/image"]},
+                {"name": "osd-materialx", "steps": 1, "outputs": ["opensubdiv-*", "materialx-*"], "pins": ["opensubdiv", "materialx"]},
+                {"name": "usd", "steps": 1, "outputs": ["openusd-*"], "pins": ["openusd"],
+                 "links": ["python", "osd-materialx", "base/image", "base/cpu"]},
+            ],
         },
         "mdl": {
             "steps": [
@@ -51,10 +72,16 @@ RECIPES: dict[str, dict[str, dict]] = {
                  "env": {"CMAKE_GENERATOR": "Unix Makefiles"}},
             ],
             "components": ["mdl-sdk-*"],
+            "units": [
+                {"name": "mdl", "steps": 2, "outputs": ["mdl-sdk-*"], "pins": ["mdl_sdk"], "links": ["base/image"]},
+            ],
         },
         "tools": {
             "steps": [["bash", "{scripts}/build_dxc_linux.sh", "{work}/dxc", "{root}", "{jobs}", "2"]],
             "components": ["dxc-vulkansdk-*"],
+            "units": [
+                {"name": "dxc", "steps": 1, "outputs": ["dxc-vulkansdk-*"], "pins": ["dxc"]},
+            ],
         },
     },
     "macos-arm64": {
@@ -67,6 +94,11 @@ RECIPES: dict[str, dict[str, dict]] = {
                  "--tbb-root", "{glob:onetbb-*}", "--jobs", "{jobs}"],
             ],
             "components": ["image-deps-*", "onetbb-*", "embree-*", "oidn-*"],
+            "units": [
+                {"name": "cpu", "steps": 2, "outputs": ["onetbb-*", "embree-*"], "pins": ["onetbb", "embree"]},
+                {"name": "image", "steps": 1, "outputs": ["image-deps-*"], "pins": ["image_deps"]},
+                {"name": "oidn", "steps": 1, "outputs": ["oidn-*"], "pins": ["oidn"], "links": ["cpu"]},
+            ],
         },
         "usd-py312": {
             "steps": [
@@ -78,6 +110,12 @@ RECIPES: dict[str, dict[str, dict]] = {
                  "--python", "{root}/venv/bin/python", "--jobs", "{jobs}", "--skip-pip-install"],
             ],
             "components": ["python-*", "usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
+            "units": [
+                # the venv is the Python the OpenUSD build runs; it is not shipped
+                {"name": "python", "steps": 3, "outputs": ["python-*", "venv"], "pins": ["python"]},
+                {"name": "usd", "steps": 1, "outputs": ["usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
+                 "pins": ["openusd", "materialx", "opensubdiv"], "links": ["python", "base/cpu", "base/image"]},
+            ],
         },
         "usd-nopy": {"todo": "build_usd_stack_macos.sh has no option for OpenUSD without Python, GL and usdview"},
         "mdl": {
@@ -87,10 +125,18 @@ RECIPES: dict[str, dict[str, dict]] = {
                  "{glob:{work}/tools/clang-*/bin/clang}", "{jobs}"],
             ],
             "components": ["mdl-sdk-*"],
+            "units": [
+                # clang builds from source here: a unit of its own, kept in the work folder (a build tool, not shipped)
+                {"name": "clang", "steps": 1, "outputs": ["{work}/tools/clang-*"], "pins": ["mdl_sdk.clang", "mdl_sdk.clang_macos"]},
+                {"name": "mdl", "steps": 1, "outputs": ["mdl-sdk-*"], "pins": ["mdl_sdk"], "links": ["clang", "base/image"]},
+            ],
         },
         "tools": {
             "steps": [["bash", "{scripts}/build_spirv_cross_macos.sh", "{work}/spirv-cross", "{root}", "{jobs}"]],
             "components": ["spirv-cross-*"],
+            "units": [
+                {"name": "spirv-cross", "steps": 1, "outputs": ["spirv-cross-*"], "pins": ["spirv_cross"]},
+            ],
         },
     },
     "windows-x86_64": {
@@ -102,20 +148,32 @@ RECIPES: dict[str, dict[str, dict]] = {
                       "-Prefix", "{root}/oidn-{pin:oidn.version}", "-Jobs", "{jobs}"],
             ],
             "components": ["image-deps-*", "prebuilt/tbb/oneapi-tbb-*", "prebuilt/embree", "oidn-*"],
+            "units": [
+                {"name": "image", "steps": 1, "outputs": ["image-deps-*"], "pins": ["image_deps"]},
+                {"name": "cpu", "steps": 2, "outputs": ["prebuilt/tbb/oneapi-tbb-*", "prebuilt/embree", "oidn-*"],
+                 "pins": ["onetbb", "embree", "oidn"]},
+            ],
         },
         "usd-py312": {
             "steps": [PS + ["{scripts}/build_usd_stack.ps1", "-Prefix", "{root}/usd-stack", "-TbbRoot", "{glob:prebuilt/tbb/oneapi-tbb-*}",
                             "-OcioRoot", "{glob:image-deps-*}", "-SourceDir", "{work}/usd", "-Jobs", "{jobs}", "-KeepPdb"]],
             "needs_python": True,
             "components": ["usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
+            "units": [
+                {"name": "usd", "steps": 1, "outputs": ["usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
+                 "pins": ["openusd", "materialx", "opensubdiv", "python"], "links": ["base/image", "base/cpu"]},
+            ],
         },
         "usd-nopy": {"todo": "build_usd_stack.ps1 has no option for OpenUSD without Python, Storm and usdview"},
         "mdl": {
             "steps": [PS + ["{scripts}/build_mdl_sdk.ps1", "-Prefix", "{root}/mdl", "-WorkDir", "{work}/mdl",
                             "-ImageDepsPrefix", "{glob:image-deps-*}", "-Jobs", "{jobs}"]],
             "components": ["mdl"],
+            "units": [
+                {"name": "mdl", "steps": 1, "outputs": ["mdl"], "pins": ["mdl_sdk"], "links": ["base/image"]},
+            ],
         },
-        "tools": {"steps": [], "components": []},
+        "tools": {"steps": [], "components": [], "units": []},
     },
 }
 
@@ -189,30 +247,39 @@ def stack_components(platform: str, root: Path) -> list[Path]:
     return list(dict.fromkeys(found))
 
 
-PIN_SECTIONS = {
-    "base": ["onetbb", "embree", "oidn", "image_deps"],
-    "usd-py312": ["openusd", "materialx", "opensubdiv", "python"],
-    "usd-nopy": ["openusd", "materialx", "opensubdiv"],
-    "mdl": ["mdl_sdk"],
-    "tools": ["dxc", "spirv_cross"],
-}
-
-
 # Code every build runs besides its own scripts. Packaging (stage, relocate, elf, scan, archive, manifest,
-# sbom, group, package.py) runs after the cache is restored, so it is not part of the key.
+# sbom, group, package.py) runs after the cache is restored, so it is not part of a key.
 BUILD_CODE = ["deps_lib/steps.py"]
 PLATFORM_BUILD_CODE = {"windows-x86_64": ["ci/msvc_env.ps1"]}  # the compiler environment of every step
 # Files the build scripts call or import; part of a key when a script (or a helper it uses) names them.
 SCRIPT_HELPERS = ["scripts/pin_commit.py", "scripts/windows/deps.psm1"]
+# Slots of .github/actions/build-group: units per group, and base units a later group restores.
+MAX_UNITS = 4
+MAX_BASE_UNITS = 3
+# Where CI builds (--root, --work) and the file ci/toolchain.py writes, kept with the base group's first unit.
+CI_ROOT, CI_WORK, TOOLCHAIN = "build/root", "build/work", "toolchain.json"
 
 
-def cache_paths(platform: str, group: str) -> list[str]:
-    """What a group's CI cache holds, relative to the repository: the installed tree, not the archives.
-    The base group keeps its whole build root (the other groups build on it); the others keep their
-    component prefixes."""
-    if group == "base":
-        return ["build/root"]
-    return [f"build/root/{pattern}" for pattern in RECIPES[platform][group].get("components", [])]
+def units(platform: str, group: str) -> list[dict]:
+    raw_steps(platform, group)  # a todo group has no units
+    return RECIPES[platform][group]["units"]
+
+
+def _unit(platform: str, group: str, name: str) -> dict:
+    for unit in units(platform, group):
+        if unit["name"] == name:
+            return unit
+    raise KeyError(f"{platform}/{group}: no unit {name}")
+
+
+def unit_steps(platform: str, group: str, name: str) -> list[dict]:
+    """The steps of one unit: the group's steps after those of the units before it."""
+    start = 0
+    for unit in units(platform, group):
+        if unit["name"] == name:
+            return raw_steps(platform, group)[start:start + unit["steps"]]
+        start += unit["steps"]
+    raise KeyError(f"{platform}/{group}: no unit {name}")
 
 
 def _strip_comments(value):
@@ -223,10 +290,18 @@ def _strip_comments(value):
     return value
 
 
-def script_files(platform: str, group: str, repo: Path) -> list[str]:
-    """The repository files a group's steps run: the scripts its steps name, and the helpers they use."""
+def _pin_value(pins: dict, dotted: str):
+    cur = pins
+    for part in dotted.split("."):
+        cur = cur[part]
+    return _strip_comments(cur)
+
+
+def script_files(platform: str, group: str, repo: Path, unit: str | None = None) -> list[str]:
+    """The repository files a group's (or one unit's) steps run: the scripts the steps name, and the
+    helpers those use."""
     scripts = []
-    for step in raw_steps(platform, group):
+    for step in unit_steps(platform, group, unit) if unit else raw_steps(platform, group):
         for arg in step["argv"]:
             for placeholder, folder in (("{scripts}/", f"scripts/{SCRIPT_DIRS[platform]}/"), ("{unix}/", "scripts/unix/")):
                 if arg.startswith(placeholder):
@@ -238,21 +313,63 @@ def script_files(platform: str, group: str, repo: Path) -> list[str]:
     return sorted(found)
 
 
-def cache_key(pins: dict, platform: str, group: str, repo: Path) -> str:
-    """Key of a group's build: its pin sections, the platform's floors and recipe, the scripts its steps
-    run, the step runner, and the keys of the groups it links (a rebuilt base rebuilds everything above
-    it). Comments ("_" keys) and what only packaging reads are left out."""
+def _link(group: str, ref: str) -> tuple[str, str]:
+    return tuple(ref.split("/", 1)) if "/" in ref else (group, ref)
+
+
+def unit_hash(pins: dict, platform: str, group: str, name: str, repo: Path) -> str:
+    """A unit's build: its pins, the platform's floors, its steps, the scripts they run, the step runner,
+    and the hashes of the units it links. Comments ("_" keys) and what only packaging reads are left out."""
     import hashlib
     import json
+    unit = _unit(platform, group, name)
     h = hashlib.sha256()
-    h.update(json.dumps(_strip_comments({s: pins[s] for s in PIN_SECTIONS[group]}), sort_keys=True).encode())
+    h.update(json.dumps({p: _pin_value(pins, p) for p in unit["pins"]}, sort_keys=True).encode())
     floors = {k: v for k, v in pins["platforms"][platform].items() if k != "unavailable_groups"}
     h.update(json.dumps(_strip_comments(floors), sort_keys=True).encode())
-    h.update(json.dumps(pins["groups"][group]["links"], sort_keys=True).encode())
-    h.update(json.dumps(RECIPES[platform][group], sort_keys=True).encode())
-    for rel in [*BUILD_CODE, *PLATFORM_BUILD_CODE.get(platform, []), *script_files(platform, group, repo)]:
+    flags = {k: v for k, v in RECIPES[platform][group].items() if k not in ("steps", "components", "units")}
+    h.update(json.dumps({"unit": unit, "steps": unit_steps(platform, group, name), "flags": flags},
+                        sort_keys=True).encode())
+    for rel in [*BUILD_CODE, *PLATFORM_BUILD_CODE.get(platform, []), *script_files(platform, group, repo, name)]:
         h.update(rel.encode())
         h.update((repo / rel).read_bytes().replace(b"\r\n", b"\n"))
-    for linked in pins["groups"][group]["links"]:
-        h.update(cache_key(pins, platform, linked, repo).encode())
+    for ref in unit.get("links", []):
+        h.update(unit_hash(pins, platform, *_link(group, ref), repo).encode())
     return h.hexdigest()[:24]
+
+
+def unit_key(pins: dict, platform: str, group: str, name: str, repo: Path) -> str:
+    return f"deps-{platform}-{group}-{name}-{unit_hash(pins, platform, group, name, repo)}"
+
+
+def unit_paths(platform: str, group: str, name: str) -> list[str]:
+    """What a unit's CI cache holds, relative to the repository: its installed tree, not archives."""
+    paths = [f"{CI_WORK}/{o[len('{work}/'):]}" if o.startswith("{work}/") else f"{CI_ROOT}/{o}"
+             for o in _unit(platform, group, name)["outputs"]]
+    if group == "base" and units(platform, group)[0]["name"] == name:
+        paths.append(f"{CI_ROOT}/{TOOLCHAIN}")
+    return paths
+
+
+def cache_plan(pins: dict, platform: str, group: str, repo: Path) -> dict:
+    """The CI cache entries of a group, in build order, and those of the base units it builds on (the
+    build root its steps and its packaging read)."""
+    def entries(g):
+        return [{"name": u["name"], "key": unit_key(pins, platform, g, u["name"], repo),
+                 "paths": unit_paths(platform, g, u["name"])} for u in units(platform, g)]
+    plan = {"units": entries(group), "base": entries("base") if "base" in pins["groups"][group]["links"] else []}
+    if len(plan["units"]) > MAX_UNITS or len(plan["base"]) > MAX_BASE_UNITS:
+        raise ValueError(f"{platform}/{group}: more units than the build-group action has slots")
+    return plan
+
+
+def resolve_outputs(platform: str, group: str, name: str, root: Path, work: Path) -> list[Path]:
+    """A unit's outputs after its steps ran; fails when one is missing, so an empty tree is never cached."""
+    found: list[Path] = []
+    for pattern in _unit(platform, group, name)["outputs"]:
+        full = str(work / pattern[len("{work}/"):]) if pattern.startswith("{work}/") else str(root / pattern)
+        hits = sorted(globmod.glob(full))
+        if not hits:
+            raise FileNotFoundError(f"{platform}/{group}/{name}: no output matches {pattern}")
+        found += [Path(h) for h in hits]
+    return found

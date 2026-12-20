@@ -18,8 +18,13 @@ def copy_repo(dest):
 
 def all_keys(pins, repo):
     from deps_lib import recipes
-    return {(p, g): recipes.cache_key(pins, p, g, repo) for p in recipes.RECIPES for g in pins["groups"]
-            if "todo" not in recipes.RECIPES[p][g]}
+    return {(p, g, u["name"]): recipes.unit_key(pins, p, g, u["name"], repo)
+            for p in recipes.RECIPES for g in pins["groups"] if "todo" not in recipes.RECIPES[p][g]
+            for u in recipes.units(p, g)}
+
+
+def linux(*names):
+    return {("linux-x86_64", *n.split("/")) for n in names}
 
 
 class RetryTest(unittest.TestCase):
@@ -52,18 +57,31 @@ class RetryTest(unittest.TestCase):
         finally:
             steps.log_retry = original
 
-    def test_cache_key_follows_pins_and_links(self):
+    def test_unit_keys_follow_pins_and_links(self):
         import copy
-        from deps_lib import pins as pinlib, recipes
+        from deps_lib import pins as pinlib
         pins = pinlib.load_pins()
-        base = recipes.cache_key(pins, "linux-x86_64", "base", build.REPO)
-        mdl = recipes.cache_key(pins, "linux-x86_64", "mdl", build.REPO)
+        before = all_keys(pins, build.REPO)
+        for section, edit, expected in (
+            # the image libraries, and every unit that builds on them
+            ("image_deps", lambda d: d["packages"][0].update(version="9.9.9"),
+             linux("base/image", "usd-py312/python", "usd-py312/usd", "usd-nopy/usd", "mdl/mdl")
+             | {("macos-arm64", g, u) for g, u in (("base", "image"), ("usd-py312", "usd"), ("mdl", "mdl"))}
+             | {("windows-x86_64", g, u) for g, u in (("base", "image"), ("usd-py312", "usd"), ("mdl", "mdl"))}),
+            ("openusd", lambda d: d.update(version="9.9.9"),
+             linux("usd-py312/usd", "usd-nopy/usd") | {("macos-arm64", "usd-py312", "usd"), ("windows-x86_64", "usd-py312", "usd")}),
+            ("dxc", lambda d: d.update(commit="0" * 40), linux("tools/dxc")),
+        ):
+            changed = copy.deepcopy(pins)
+            edit(changed[section])
+            after = all_keys(changed, build.REPO)
+            self.assertEqual({k for k in before if before[k] != after[k]}, expected, section)
+        # a pin below a section: the macOS clang build only follows its own pins
         changed = copy.deepcopy(pins)
-        changed["image_deps"]["packages"][0]["version"] = "9.9.9"
-        self.assertNotEqual(base, recipes.cache_key(changed, "linux-x86_64", "base", build.REPO))
-        self.assertNotEqual(mdl, recipes.cache_key(changed, "linux-x86_64", "mdl", build.REPO))  # links base
-        tools_before = recipes.cache_key(pins, "linux-x86_64", "tools", build.REPO)
-        self.assertEqual(tools_before, recipes.cache_key(changed, "linux-x86_64", "tools", build.REPO))
+        changed["mdl_sdk"]["boost"] = "other"
+        after = all_keys(changed, build.REPO)
+        self.assertEqual({k for k in before if before[k] != after[k]},
+                         linux("mdl/mdl") | {("macos-arm64", "mdl", "mdl"), ("windows-x86_64", "mdl", "mdl")})
 
     def test_failed_group_exits_non_zero(self):
         # The process's exit code, as CI sees it: a failing step, and a group
@@ -116,14 +134,49 @@ class RetryTest(unittest.TestCase):
         finally:
             build.recipes.RECIPES["macos-arm64"]["tools"] = saved
 
-    def test_cache_holds_trees_not_archives(self):
-        from deps_lib import recipes
+    def test_units_cover_their_groups(self):
+        from deps_lib import pins as pinlib, recipes
+        pins = pinlib.load_pins()
         for platform, groups in recipes.RECIPES.items():
             for group, recipe in groups.items():
-                paths = recipes.cache_paths(platform, group)
-                self.assertFalse(any(p.startswith("build/out") for p in paths), (platform, group))
-                if group != "base":
-                    self.assertEqual(paths, [f"build/root/{c}" for c in recipe.get("components", [])])
+                if "todo" in recipe:
+                    continue
+                where = f"{platform}/{group}"
+                units = recipe["units"]
+                self.assertEqual(sum(u["steps"] for u in units), len(recipe["steps"]), where)
+                self.assertTrue(all(u["steps"] > 0 for u in units), where)
+                self.assertLessEqual(len(units), recipes.MAX_UNITS, where)
+                self.assertLessEqual(len(recipes.units(platform, "base")), recipes.MAX_BASE_UNITS, platform)
+                outputs = [o for u in units for o in u["outputs"]]
+                for component in recipe["components"]:
+                    self.assertIn(component, outputs, where)
+                earlier = set()
+                for u in units:
+                    for path in u["pins"]:
+                        recipes._pin_value(pins, path)
+                    for ref in u.get("links", []):
+                        g, name = recipes._link(group, ref)
+                        self.assertTrue(name in earlier if g == group else g == "base" and g in pins["groups"][group]["links"],
+                                        f"{where}/{u['name']} links {ref}")
+                        recipes._unit(platform, g, name)
+                    earlier.add(u["name"])
+                    paths = recipes.unit_paths(platform, group, u["name"])
+                    self.assertTrue(all(p.startswith(("build/root/", "build/work/")) for p in paths), where)
+
+    def test_cache_plan_lines(self):
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            build.main(["cache-plan", "--platform", "linux-x86_64", "--group", "usd-py312"])
+        lines = out.getvalue().splitlines()
+        self.assertIn("units=3", lines)
+        self.assertIn("u1_name=python", lines)
+        self.assertIn("base_units=2", lines)
+        self.assertIn("build/root/openusd-*", lines)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            build.main(["cache-plan", "--platform", "windows-x86_64", "--group", "tools"])
+        self.assertEqual(out.getvalue().splitlines(), ["units=0", "base_units=0"])
 
     def test_packaging_code_is_not_in_the_key(self):
         import copy, shutil, tempfile
@@ -147,19 +200,26 @@ class RetryTest(unittest.TestCase):
             changed["python"]["_comment"] = "a comment"
             self.assertEqual(keys, all_keys(changed, repo))
 
-    def test_a_script_changes_only_the_keys_of_the_groups_that_run_it(self):
+    def test_a_script_changes_only_the_keys_of_the_units_that_run_it(self):
         import tempfile
         from pathlib import Path
         from deps_lib import pins as pinlib
         pins = pinlib.load_pins()
         cases = {
-            "scripts/linux/build_dxc_linux.sh": {("linux-x86_64", "tools")},
-            # links: usd and mdl build on base
-            "scripts/linux/build_image_deps_linux.sh": {("linux-x86_64", g) for g in ("base", "usd-py312", "usd-nopy", "mdl")},
-            "scripts/linux/build_python_linux.sh": {("linux-x86_64", "usd-py312")},
-            "scripts/unix/build_mdl_sdk.sh": {("linux-x86_64", "mdl"), ("macos-arm64", "mdl")},
-            "scripts/windows/deps.psm1": {("windows-x86_64", g) for g in ("base", "usd-py312", "mdl")},
-            "ci/msvc_env.ps1": {("windows-x86_64", g) for g in ("base", "usd-py312", "mdl", "tools")},
+            "scripts/linux/build_dxc_linux.sh": linux("tools/dxc"),
+            # and the units that build on the image libraries
+            "scripts/linux/build_image_deps_linux.sh": linux("base/image", "usd-py312/python", "usd-py312/usd",
+                                                             "usd-nopy/usd", "mdl/mdl"),
+            "scripts/linux/build_python_linux.sh": linux("usd-py312/python", "usd-py312/usd"),
+            "scripts/linux/build_osd_materialx_linux.sh": linux("usd-py312/osd-materialx", "usd-py312/usd",
+                                                                "usd-nopy/osd-materialx", "usd-nopy/usd"),
+            "scripts/macos/build_clang_macos.sh": {("macos-arm64", "mdl", "clang"), ("macos-arm64", "mdl", "mdl")},
+            "scripts/macos/build_onetbb_macos.sh": {("macos-arm64", "base", "cpu"), ("macos-arm64", "base", "oidn"),
+                                                    ("macos-arm64", "usd-py312", "usd")},
+            "scripts/unix/build_mdl_sdk.sh": linux("mdl/mdl") | {("macos-arm64", "mdl", "mdl")},
+            "scripts/windows/deps.psm1": {("windows-x86_64", g, u) for g, u in
+                                          (("base", "image"), ("base", "cpu"), ("usd-py312", "usd"), ("mdl", "mdl"))},
+            "ci/msvc_env.ps1": {k for k in all_keys(pins, build.REPO) if k[0] == "windows-x86_64"},
             "deps_lib/steps.py": None,  # everything
         }
         with tempfile.TemporaryDirectory() as tmp:
@@ -180,9 +240,34 @@ class RetryTest(unittest.TestCase):
         for p in recipes.RECIPES:
             for g in pins["groups"]:
                 if "todo" not in recipes.RECIPES[p][g]:
-                    keyed |= set(recipes.script_files(p, g, build.REPO))
+                    for u in recipes.units(p, g):
+                        keyed |= set(recipes.script_files(p, g, build.REPO, u["name"]))
         scripts = {f.relative_to(build.REPO).as_posix() for f in (build.REPO / "scripts").rglob("*") if f.is_file()}
         self.assertEqual(scripts - keyed, set())
+
+    def test_a_unit_runs_only_its_steps(self):
+        import sys, tempfile
+        from pathlib import Path
+        def make(name):
+            return [sys.executable, "-c", f"import os, sys; os.makedirs(os.path.join(sys.argv[1], {name!r}))", "{root}"]
+        saved = build.recipes.RECIPES["macos-arm64"]["tools"]
+        build.recipes.RECIPES["macos-arm64"]["tools"] = {
+            "steps": [make("a-1"), make("b-1"), make("c-1")], "components": ["a-*", "b-*", "c-*"],
+            "units": [{"name": "a", "steps": 1, "outputs": ["a-*"], "pins": []},
+                      {"name": "bc", "steps": 2, "outputs": ["b-*", "c-*", "{work}/d-*"], "pins": []}]}
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp = Path(tmp)
+                common = ["build", "--platform", "macos-arm64", "--group", "tools", "--work", str(tmp / "w"),
+                          "--root", str(tmp / "r"), "--no-retry"]
+                with self.assertRaises(FileNotFoundError):  # {work}/d-* was not made
+                    build.main([*common, "--unit", "bc"])
+                self.assertEqual(sorted(x.name for x in (tmp / "r").iterdir()), ["b-1", "c-1"])
+                (tmp / "w" / "d-1").mkdir()
+                self.assertEqual(build.main([*common, "--unit", "a"]), 0)
+                self.assertEqual(sorted(x.name for x in (tmp / "r").iterdir()), ["a-1", "b-1", "c-1"])
+        finally:
+            build.recipes.RECIPES["macos-arm64"]["tools"] = saved
 
     def test_todo_group_is_reported(self):
         with self.assertRaises(NotImplementedError):

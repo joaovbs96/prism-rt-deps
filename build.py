@@ -3,18 +3,19 @@
 
   python build.py validate-pins
   python build.py hash <url> [--alg sha512]          hash an upstream archive for pins.json
-  python build.py plan  --platform P --group G       print the steps
-  python build.py cache-key --platform P --group G   the CI cache key of a group
-  python build.py cache-paths --platform P --group G the build-root paths its CI cache holds
+  python build.py plan  --platform P --group G [--unit U]   print the steps
+  python build.py cache-plan --platform P --group G   the CI cache entries of a group's units (as step outputs)
   python build.py build --platform P --group G --work DIR --root DIR --out DIR [--jobs N] [--epoch S]
-                        [--no-retry] [--strict-licences] [--no-package]
+                        [--no-retry] [--strict-licences] [--no-package] [--unit U]
   python build.py package --platform P --group G --work DIR --root DIR --out DIR [--epoch S]
                         [--strict-licences]
 
 `build` runs the group's scripts (scripts/<os>/) into --root, which must already hold the component
 prefixes of the groups this one links (the previous job's build root), then stages and archives only
 what the group added (deps_lib/group.py). A failing step is retried once and the retry is logged.
-`package` does only the second half, on a build root restored from the CI cache.
+`--unit` runs only the steps of one unit (deps_lib/recipes.py) and does not package; CI builds and
+caches a group unit by unit. `package` does only the second half, on a build root restored from the CI
+cache.
 """
 from __future__ import annotations
 
@@ -37,9 +38,12 @@ def cmd_build(args, pins: dict) -> int:
     root.mkdir(parents=True, exist_ok=True)
     ctx = steps.make_context(pins, platform, work, root, args.jobs, REPO)
     retries = 0
-    for spec in recipes.raw_steps(platform, grp):
+    for spec in recipes.unit_steps(platform, grp, args.unit) if args.unit else recipes.raw_steps(platform, grp):
         retries += steps.run_step(steps.expand_step(spec, ctx), not args.no_retry)
-    print(f"{platform}/{grp}: {retries} retried step(s)")
+    print(f"{platform}/{grp}{'/' + args.unit if args.unit else ''}: {retries} retried step(s)")
+    if args.unit:
+        recipes.resolve_outputs(platform, grp, args.unit, root, work)  # fails when an output is missing
+        return 0
     if args.no_package:
         recipes.resolve_components(platform, grp, root)  # fails when a component is missing
         return 0
@@ -58,7 +62,8 @@ def cmd_package(args, pins: dict) -> int:
 
 def cmd_plan(args, pins: dict) -> int:
     ctx = steps.make_context(pins, args.platform, Path(args.work), Path(args.root), args.jobs, REPO)
-    for spec in recipes.raw_steps(args.platform, args.group):
+    specs = recipes.unit_steps(args.platform, args.group, args.unit) if args.unit else recipes.raw_steps(args.platform, args.group)
+    for spec in specs:
         try:
             step = steps.expand_step(spec, ctx)
         except FileNotFoundError:
@@ -67,13 +72,16 @@ def cmd_plan(args, pins: dict) -> int:
     return 0
 
 
-def cmd_cache_key(args, pins: dict) -> int:
-    print(f"deps-{args.platform}-{args.group}-{recipes.cache_key(pins, args.platform, args.group, REPO)}")
-    return 0
-
-
-def cmd_cache_paths(args, _pins) -> int:
-    print("\n".join(recipes.cache_paths(args.platform, args.group)))
+def cmd_cache_plan(args, pins: dict) -> int:
+    """Lines for $GITHUB_OUTPUT: units, u<i>_name, u<i>_key, u<i>_paths, and base_units, b<i>_key, b<i>_paths."""
+    plan = recipes.cache_plan(pins, args.platform, args.group, REPO)
+    for prefix, count, entries in (("u", "units", plan["units"]), ("b", "base_units", plan["base"])):
+        print(f"{count}={len(entries)}")
+        for i, entry in enumerate(entries, 1):
+            if prefix == "u":
+                print(f"u{i}_name={entry['name']}")
+            print(f"{prefix}{i}_key={entry['key']}")
+            print(f"{prefix}{i}_paths<<EOF\n" + "\n".join(entry["paths"]) + "\nEOF")
     return 0
 
 
@@ -89,10 +97,9 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("validate-pins")
     h = sub.add_parser("hash"); h.add_argument("url"); h.add_argument("--alg", default="sha512")
-    for name in ("cache-key", "cache-paths"):
-        k = sub.add_parser(name)
-        k.add_argument("--platform", required=True, choices=sorted(recipes.RECIPES))
-        k.add_argument("--group", required=True)
+    k = sub.add_parser("cache-plan")
+    k.add_argument("--platform", required=True, choices=sorted(recipes.RECIPES))
+    k.add_argument("--group", required=True)
     for name in ("plan", "build", "package"):
         s = sub.add_parser(name)
         s.add_argument("--platform", required=True, choices=sorted(recipes.RECIPES))
@@ -100,6 +107,8 @@ def main(argv=None) -> int:
         s.add_argument("--work", default="build/work")
         s.add_argument("--root", default="build/root")
         s.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
+        if name in ("plan", "build"):
+            s.add_argument("--unit", help="only the steps of this unit")
         if name in ("build", "package"):
             s.add_argument("--out", default="build/out")
             s.add_argument("--epoch", type=int, default=int(os.environ.get("SOURCE_DATE_EPOCH", "0")))
@@ -115,8 +124,8 @@ def main(argv=None) -> int:
             print(f"pins.json: {e}", file=sys.stderr)
         print("pins.json is consistent" if not errors else f"{len(errors)} problem(s)")
         return 1 if errors else 0
-    return {"build": cmd_build, "package": cmd_package, "plan": cmd_plan, "hash": cmd_hash, "cache-key": cmd_cache_key,
-            "cache-paths": cmd_cache_paths}[args.command](args, pins)
+    return {"build": cmd_build, "package": cmd_package, "plan": cmd_plan, "hash": cmd_hash,
+            "cache-plan": cmd_cache_plan}[args.command](args, pins)
 
 
 if __name__ == "__main__":
