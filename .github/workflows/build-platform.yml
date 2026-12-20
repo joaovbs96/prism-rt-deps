@@ -160,6 +160,8 @@ jobs:
   test:
     name: test ${{ inputs.platform }}
     needs: collect
+    # usd-nopy may be skipped further up, which would skip this job without the explicit condition.
+    if: ${{ !cancelled() && needs.collect.result == 'success' }}
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 90
     steps:
