@@ -51,15 +51,16 @@ runs:
       shell: pwsh
       run: ./ci/msvc_env.ps1
 
+    # DEPS_PLATFORM, not PLATFORM: the Visual Studio environment sets Platform, and Windows ignores case.
     - name: Work folders and the cache keys
       id: setup
       shell: bash
       env:
-        PLATFORM: ${{ inputs.platform }}
+        DEPS_PLATFORM: ${{ inputs.platform }}
         GROUP: ${{ inputs.group }}
       run: |
         python build.py validate-pins
-        python build.py cache-plan --platform "$PLATFORM" --group "$GROUP" | tee -a "$GITHUB_OUTPUT"
+        python build.py cache-plan --platform "$DEPS_PLATFORM" --group "$GROUP" | tee -a "$GITHUB_OUTPUT"
         mkdir -p build/root build/out build/work
 
     # The base units this group builds on (its steps and its packaging read their prefixes) come from
@@ -160,17 +161,17 @@ runs:
     - name: Package
       shell: bash
       env:
-        PLATFORM: ${{ inputs.platform }}
+        DEPS_PLATFORM: ${{ inputs.platform }}
         GROUP: ${{ inputs.group }}
         STRICT: ${{ inputs.strict-licences }}
       run: |
         extra=()
         [ "$STRICT" != true ] || extra+=(--strict-licences)
         export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-        python build.py package --platform "$PLATFORM" --group "$GROUP" --work build/work --root build/root \
+        python build.py package --platform "$DEPS_PLATFORM" --group "$GROUP" --work build/work --root build/root \
           --out build/out "${extra[@]}"
         if [ "$GROUP" = base ]; then
-          cp build/root/toolchain.json "build/out/$PLATFORM/toolchain.json"
+          cp build/root/toolchain.json "build/out/$DEPS_PLATFORM/toolchain.json"
         fi
 
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

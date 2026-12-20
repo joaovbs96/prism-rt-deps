@@ -56,21 +56,21 @@ runs:
       if: inputs.toolchain == 'true' && steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
-        PLATFORM: ${{ inputs.platform }}
-      run: python ci/toolchain.py "$PLATFORM" build/root/toolchain.json
+        DEPS_PLATFORM: ${{ inputs.platform }}
+      run: python ci/toolchain.py "$DEPS_PLATFORM" build/root/toolchain.json
 
     - name: Build ${{ inputs.unit }}
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
-        PLATFORM: ${{ inputs.platform }}
+        DEPS_PLATFORM: ${{ inputs.platform }}
         GROUP: ${{ inputs.group }}
         UNIT: ${{ inputs.unit }}
         JOBS: ${{ inputs.jobs }}
       run: |
         jobs=$JOBS
         [ "$jobs" != 0 ] || jobs=$(python -c "import os; print(os.cpu_count() or 2)")
-        python build.py build --platform "$PLATFORM" --group "$GROUP" --unit "$UNIT" --work build/work \
+        python build.py build --platform "$DEPS_PLATFORM" --group "$GROUP" --unit "$UNIT" --work build/work \
           --root build/root --jobs "$jobs"
 
     - name: Save ${{ inputs.unit }}
