@@ -4,6 +4,22 @@ from types import SimpleNamespace
 
 from _fake import ROOT  # noqa: F401
 import build
+from deps_lib import steps
+
+
+def copy_repo(dest):
+    """The files cache keys read, copied so a test can edit them."""
+    import shutil
+    for part in ("scripts", "deps_lib", "ci"):
+        shutil.copytree(build.REPO / part, dest / part, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(build.REPO / "build.py", dest)
+    return dest
+
+
+def all_keys(pins, repo):
+    from deps_lib import recipes
+    return {(p, g): recipes.cache_key(pins, p, g, repo) for p in recipes.RECIPES for g in pins["groups"]
+            if "todo" not in recipes.RECIPES[p][g]}
 
 
 class RetryTest(unittest.TestCase):
@@ -14,27 +30,27 @@ class RetryTest(unittest.TestCase):
         def runner(argv, env):
             calls.append(argv)
             return SimpleNamespace(returncode=next(results))
-        original = build.log_retry
-        build.log_retry = logged.append
+        original = steps.log_retry
+        steps.log_retry = logged.append
         try:
-            retries = build.run_step({"argv": ["x", "y"], "env": {}}, True, runner=runner, sleep=lambda *_: None)
+            retries = steps.run_step({"argv": ["x", "y"], "env": {}}, True, runner=runner, sleep=lambda *_: None)
         finally:
-            build.log_retry = original
+            steps.log_retry = original
         self.assertEqual((retries, len(calls), len(logged)), (1, 2, 1))
 
     def test_second_failure_fails_the_step(self):
-        original = build.log_retry
-        build.log_retry = lambda m: None
+        original = steps.log_retry
+        steps.log_retry = lambda m: None
         try:
             with self.assertRaises(SystemExit):
-                build.run_step({"argv": ["x"], "env": {}}, True, runner=lambda a, env: SimpleNamespace(returncode=3),
+                steps.run_step({"argv": ["x"], "env": {}}, True, runner=lambda a, env: SimpleNamespace(returncode=3),
                                sleep=lambda *_: None)
             calls = []
             with self.assertRaises(SystemExit):
-                build.run_step({"argv": ["x"], "env": {}}, False, runner=lambda a, env: calls.append(1) or SimpleNamespace(returncode=3))
+                steps.run_step({"argv": ["x"], "env": {}}, False, runner=lambda a, env: calls.append(1) or SimpleNamespace(returncode=3))
             self.assertEqual(len(calls), 1)
         finally:
-            build.log_retry = original
+            steps.log_retry = original
 
     def test_cache_key_follows_pins_and_links(self):
         import copy
@@ -115,12 +131,8 @@ class RetryTest(unittest.TestCase):
         from deps_lib import pins as pinlib, recipes
         pins = pinlib.load_pins()
         with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
-            for part in ("scripts", "deps_lib"):
-                shutil.copytree(build.REPO / part, repo / part)
-            shutil.copy(build.REPO / "build.py", repo)
-            keys = {(p, g): recipes.cache_key(pins, p, g, repo) for p in recipes.RECIPES for g in pins["groups"]
-                    if "todo" not in recipes.RECIPES[p][g]}
+            repo = copy_repo(Path(tmp))
+            keys = all_keys(pins, repo)
             for name in ("archive", "manifest", "sbom", "scan", "stage", "relocate", "elf", "group"):
                 with open(repo / "deps_lib" / f"{name}.py", "a") as f:
                     f.write("\n# packaging change\n")
@@ -130,8 +142,47 @@ class RetryTest(unittest.TestCase):
             changed["limits"]["max_asset_bytes"] += 1
             changed["forbidden"]["paths"].append("**/*.foo")
             changed["groups"]["usd-py312"]["exclude"].append("**/foo/**")
-            for (p, g), key in keys.items():
-                self.assertEqual(key, recipes.cache_key(changed, p, g, repo), (p, g))
+            changed["licenses"]["openusd"] = "other"
+            changed["platforms"]["macos-arm64"]["unavailable_groups"] = []
+            changed["python"]["_comment"] = "a comment"
+            self.assertEqual(keys, all_keys(changed, repo))
+
+    def test_a_script_changes_only_the_keys_of_the_groups_that_run_it(self):
+        import tempfile
+        from pathlib import Path
+        from deps_lib import pins as pinlib
+        pins = pinlib.load_pins()
+        cases = {
+            "scripts/linux/build_dxc_linux.sh": {("linux-x86_64", "tools")},
+            # links: usd and mdl build on base
+            "scripts/linux/build_image_deps_linux.sh": {("linux-x86_64", g) for g in ("base", "usd-py312", "usd-nopy", "mdl")},
+            "scripts/linux/build_python_linux.sh": {("linux-x86_64", "usd-py312")},
+            "scripts/unix/build_mdl_sdk.sh": {("linux-x86_64", "mdl"), ("macos-arm64", "mdl")},
+            "scripts/windows/deps.psm1": {("windows-x86_64", g) for g in ("base", "usd-py312", "mdl")},
+            "ci/msvc_env.ps1": {("windows-x86_64", g) for g in ("base", "usd-py312", "mdl", "tools")},
+            "deps_lib/steps.py": None,  # everything
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = copy_repo(Path(tmp))
+            before = all_keys(pins, repo)
+            for rel, expected in cases.items():
+                original = (repo / rel).read_bytes()
+                (repo / rel).write_bytes(original + b"\n# changed\n")
+                after = all_keys(pins, repo)
+                (repo / rel).write_bytes(original)
+                changed = {k for k in before if before[k] != after[k]}
+                self.assertEqual(changed, expected if expected is not None else set(before), rel)
+
+    def test_every_script_is_in_a_key(self):
+        from deps_lib import pins as pinlib, recipes
+        pins = pinlib.load_pins()
+        keyed = set(recipes.SCRIPT_HELPERS)
+        for p in recipes.RECIPES:
+            for g in pins["groups"]:
+                if "todo" not in recipes.RECIPES[p][g]:
+                    keyed |= set(recipes.script_files(p, g, build.REPO))
+        scripts = {f.relative_to(build.REPO).as_posix() for f in (build.REPO / "scripts").rglob("*") if f.is_file()}
+        self.assertEqual(scripts - keyed, set())
 
     def test_todo_group_is_reported(self):
         with self.assertRaises(NotImplementedError):

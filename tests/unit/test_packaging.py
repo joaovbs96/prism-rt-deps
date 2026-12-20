@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from _fake import ROOT, make_component, licence_files, write  # noqa: F401
-from deps_lib import archive, elf, group, manifest, pins as pinlib, relocate, scan, stage, recipes
+from deps_lib import archive, elf, group, manifest, pins as pinlib, relocate, scan, stage, recipes, steps
 
 
 class ArchiveTest(unittest.TestCase):
@@ -124,14 +124,14 @@ class ManifestTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             (tmp / "python-3.12.16" / "bin").mkdir(parents=True)
-            ctx = recipes.make_context(pins, "linux-x86_64", tmp / "w", tmp, 4, ROOT)
-            out = recipes.expand("{glob:python-*}", ctx)
+            ctx = steps.make_context(pins, "linux-x86_64", tmp / "w", tmp, 4, ROOT)
+            out = steps.expand("{glob:python-*}", ctx)
             self.assertTrue(out[0].endswith("python-3.12.16"))
-            self.assertEqual(recipes.expand("oidn-{pin:oidn.version}", ctx), [f"oidn-{pins['oidn']['version']}"])
-            reqs = recipes.expand("{pip_requirements}", ctx)
+            self.assertEqual(steps.expand("oidn-{pin:oidn.version}", ctx), [f"oidn-{pins['oidn']['version']}"])
+            reqs = steps.expand("{pip_requirements}", ctx)
             self.assertIn("PySide6==6.7.2", reqs)
             with self.assertRaises(FileNotFoundError):
-                recipes.expand("{glob:nothing-*}", ctx)
+                steps.expand("{glob:nothing-*}", ctx)
 
 
 class RunPathTest(unittest.TestCase):

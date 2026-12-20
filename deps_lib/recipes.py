@@ -1,12 +1,7 @@
 """What builds each group on each platform: ordered script steps, the component prefixes they leave
 under the build root, and the packages the group ships.
 
-Steps are argument lists with placeholders:
-  {scripts}        the platform's script folder      {work}   a work folder (one per run)
-  {root}           the build root the scripts install into
-  {jobs}           parallel jobs                      {glob:<pattern>}   the one match of a pattern
-                   (relative patterns are under {root}, absolute ones are taken as they are)
-  {pin:<a.b.c>}    a value of pins.json               {pip_requirements}  the pinned pip modules
+Steps are argument lists with placeholders, expanded by deps_lib/steps.py right before each step runs.
 A step may be marked "needs_python" (the usd-py312 builds on Windows and macOS read python from PATH).
 
 The Linux steps follow the manylinux build chain; the macOS and Windows steps follow the CI jobs of the
@@ -15,8 +10,9 @@ scripts' origin. Entries with "todo" have no script yet.
 from __future__ import annotations
 
 import glob as globmod
-import re
 from pathlib import Path
+
+from .steps import SCRIPT_DIRS  # noqa: F401  (re-exported)
 
 PS = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
 
@@ -123,8 +119,6 @@ RECIPES: dict[str, dict[str, dict]] = {
     },
 }
 
-SCRIPT_DIRS = {"linux-x86_64": "linux", "macos-arm64": "macos", "windows-x86_64": "windows"}
-
 BASE_PACKAGES = ["onetbb", "embree", "oidn"]
 
 
@@ -162,55 +156,11 @@ def group_packages(pins: dict, platform: str, group: str) -> list[dict]:
     raise KeyError(group)
 
 
-def _pin(pins: dict, dotted: str) -> str:
-    cur = pins
-    for part in dotted.split("."):
-        cur = cur[part]
-    return str(cur)
-
-
-def _glob(pattern: str, root: Path) -> str:
-    full = pattern if re.match(r"^([A-Za-z]:)?[/\\]", pattern) else str(root / pattern)
-    hits = sorted(globmod.glob(full))
-    if len(hits) != 1:
-        raise FileNotFoundError(f"{pattern}: expected one match, found {len(hits)} ({full})")
-    return hits[0]
-
-
-def expand(arg: str, ctx: dict) -> list[str]:
-    """Expands one placeholder-bearing argument; {pip_requirements} yields several."""
-    if arg == "{pip_requirements}":
-        packages = ctx["pins"]["python"]["packages"]
-        return [f"{k}=={packages[k]}" for k in sorted(packages)]
-    # innermost first, so {glob:{work}/x} works
-    for _ in range(4):
-        new = arg.replace("{scripts}", ctx["scripts"]).replace("{unix}", ctx["unix"]) \
-                 .replace("{work}", ctx["work"]).replace("{root}", ctx["root"]).replace("{jobs}", str(ctx["jobs"]))
-        new = re.sub(r"\{pin:([\w.]+)\}", lambda m: _pin(ctx["pins"], m.group(1)), new)
-        new = re.sub(r"\{glob:([^{}]+)\}", lambda m: _glob(m.group(1), Path(ctx["root"])), new)
-        if new == arg:
-            break
-        arg = new
-    return [arg]
-
-
-def make_context(pins: dict, platform: str, work: Path, root: Path, jobs: int, repo: Path) -> dict:
-    return {"pins": pins, "work": str(work).replace("\\", "/"), "root": str(root).replace("\\", "/"), "jobs": jobs,
-            "scripts": str(repo / "scripts" / SCRIPT_DIRS[platform]).replace("\\", "/"),
-            "unix": str(repo / "scripts" / "unix").replace("\\", "/")}
-
-
 def raw_steps(platform: str, group: str) -> list[dict]:
     recipe = RECIPES[platform][group]
     if "todo" in recipe:
         raise NotImplementedError(f"{platform}/{group}: {recipe['todo']}")
     return [step if isinstance(step, dict) else {"argv": step} for step in recipe["steps"]]
-
-
-def expand_step(spec: dict, ctx: dict) -> dict:
-    """Expands one step right before it runs (globs need the earlier steps' output)."""
-    return {"argv": [out for a in spec["argv"] for out in expand(a, ctx)],
-            "env": {k: expand(v, ctx)[0] for k, v in spec.get("env", {}).items()}}
 
 
 def resolve_components(platform: str, group: str, root: Path) -> list[Path]:
@@ -248,9 +198,12 @@ PIN_SECTIONS = {
 }
 
 
-# The library code that runs a group's steps. Packaging (stage, relocate, elf, scan, archive, manifest, sbom,
-# group, package.py) runs after the cache is restored, so it is not part of the key.
-BUILD_CODE = ["build.py", "deps_lib/recipes.py", "deps_lib/pins.py"]
+# Code every build runs besides its own scripts. Packaging (stage, relocate, elf, scan, archive, manifest,
+# sbom, group, package.py) runs after the cache is restored, so it is not part of the key.
+BUILD_CODE = ["deps_lib/steps.py"]
+PLATFORM_BUILD_CODE = {"windows-x86_64": ["ci/msvc_env.ps1"]}  # the compiler environment of every step
+# Files the build scripts call or import; part of a key when a script (or a helper it uses) names them.
+SCRIPT_HELPERS = ["scripts/pin_commit.py", "scripts/windows/deps.psm1"]
 
 
 def cache_paths(platform: str, group: str) -> list[str]:
@@ -262,22 +215,44 @@ def cache_paths(platform: str, group: str) -> list[str]:
     return [f"build/root/{pattern}" for pattern in RECIPES[platform][group].get("components", [])]
 
 
+def _strip_comments(value):
+    if isinstance(value, dict):
+        return {k: _strip_comments(v) for k, v in value.items() if not k.startswith("_")}
+    if isinstance(value, list):
+        return [_strip_comments(v) for v in value]
+    return value
+
+
+def script_files(platform: str, group: str, repo: Path) -> list[str]:
+    """The repository files a group's steps run: the scripts its steps name, and the helpers they use."""
+    scripts = []
+    for step in raw_steps(platform, group):
+        for arg in step["argv"]:
+            for placeholder, folder in (("{scripts}/", f"scripts/{SCRIPT_DIRS[platform]}/"), ("{unix}/", "scripts/unix/")):
+                if arg.startswith(placeholder):
+                    scripts.append(folder + arg[len(placeholder):])
+    found = list(dict.fromkeys(scripts))
+    for rel in found:  # grows while helpers are found
+        text = (repo / rel).read_text(encoding="utf-8", errors="replace")
+        found += [h for h in SCRIPT_HELPERS if h not in found and Path(h).name in text]
+    return sorted(found)
+
+
 def cache_key(pins: dict, platform: str, group: str, repo: Path) -> str:
-    """Key of a group's build: its pin sections, the platform's floors and recipe, the build code and the
-    scripts it runs, and the keys of the groups it links (a rebuilt base rebuilds everything above it)."""
+    """Key of a group's build: its pin sections, the platform's floors and recipe, the scripts its steps
+    run, the step runner, and the keys of the groups it links (a rebuilt base rebuilds everything above
+    it). Comments ("_" keys) and what only packaging reads are left out."""
     import hashlib
     import json
     h = hashlib.sha256()
-    h.update(json.dumps({s: pins[s] for s in PIN_SECTIONS[group]}, sort_keys=True).encode())
-    h.update(json.dumps(pins["platforms"][platform], sort_keys=True).encode())
+    h.update(json.dumps(_strip_comments({s: pins[s] for s in PIN_SECTIONS[group]}), sort_keys=True).encode())
+    floors = {k: v for k, v in pins["platforms"][platform].items() if k != "unavailable_groups"}
+    h.update(json.dumps(_strip_comments(floors), sort_keys=True).encode())
     h.update(json.dumps(pins["groups"][group]["links"], sort_keys=True).encode())
     h.update(json.dumps(RECIPES[platform][group], sort_keys=True).encode())
-    code = sorted([*(repo / "scripts" / SCRIPT_DIRS[platform]).glob("*"), *(repo / "scripts" / "unix").glob("*"),
-                   *(repo / p for p in BUILD_CODE)])
-    for path in code:
-        if path.is_file():
-            h.update(path.name.encode())
-            h.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    for rel in [*BUILD_CODE, *PLATFORM_BUILD_CODE.get(platform, []), *script_files(platform, group, repo)]:
+        h.update(rel.encode())
+        h.update((repo / rel).read_bytes().replace(b"\r\n", b"\n"))
     for linked in pins["groups"][group]["links"]:
         h.update(cache_key(pins, platform, linked, repo).encode())
     return h.hexdigest()[:24]

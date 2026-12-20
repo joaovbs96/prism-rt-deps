@@ -20,39 +20,14 @@ from __future__ import annotations
 
 import argparse
 import os
-import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
 sys.path.insert(0, str(REPO))
 
-from deps_lib import download, group, pins as pinlib, recipes  # noqa: E402
-
-
-def log_retry(message: str) -> None:
-    print(f"::warning::{message}", flush=True)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a", encoding="utf-8") as f:
-            f.write(f"- {message}\n")
-
-
-def run_step(step: dict, retry: bool, runner=subprocess.run, sleep=time.sleep) -> int:
-    """Runs one expanded step; one retry (after a short pause) when it fails. Returns the retries used."""
-    env = {**os.environ, **step["env"]}
-    attempts = 2 if retry else 1
-    for attempt in range(1, attempts + 1):
-        print("+ " + " ".join(step["argv"]), flush=True)
-        result = runner(step["argv"], env=env)
-        if result.returncode == 0:
-            return attempt - 1
-        if attempt < attempts:
-            log_retry(f"build step failed with exit code {result.returncode}, retrying once: {step['argv'][1] if len(step['argv']) > 1 else step['argv'][0]}")
-            sleep(30)
-    raise SystemExit(f"step failed after {attempts} attempt(s): {' '.join(step['argv'])}")
+from deps_lib import download, group, pins as pinlib, recipes, steps  # noqa: E402
 
 
 def cmd_build(args, pins: dict) -> int:
@@ -60,10 +35,10 @@ def cmd_build(args, pins: dict) -> int:
     work, root, out = Path(args.work).resolve(), Path(args.root).resolve(), Path(args.out).resolve()
     work.mkdir(parents=True, exist_ok=True)
     root.mkdir(parents=True, exist_ok=True)
-    ctx = recipes.make_context(pins, platform, work, root, args.jobs, REPO)
+    ctx = steps.make_context(pins, platform, work, root, args.jobs, REPO)
     retries = 0
     for spec in recipes.raw_steps(platform, grp):
-        retries += run_step(recipes.expand_step(spec, ctx), not args.no_retry)
+        retries += steps.run_step(steps.expand_step(spec, ctx), not args.no_retry)
     print(f"{platform}/{grp}: {retries} retried step(s)")
     if args.no_package:
         recipes.resolve_components(platform, grp, root)  # fails when a component is missing
@@ -82,10 +57,10 @@ def cmd_package(args, pins: dict) -> int:
 
 
 def cmd_plan(args, pins: dict) -> int:
-    ctx = recipes.make_context(pins, args.platform, Path(args.work), Path(args.root), args.jobs, REPO)
+    ctx = steps.make_context(pins, args.platform, Path(args.work), Path(args.root), args.jobs, REPO)
     for spec in recipes.raw_steps(args.platform, args.group):
         try:
-            step = recipes.expand_step(spec, ctx)
+            step = steps.expand_step(spec, ctx)
         except FileNotFoundError:
             step = spec  # globs resolve once the earlier steps have run
         print(" ".join(step["argv"]))
