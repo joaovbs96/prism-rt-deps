@@ -1,7 +1,7 @@
 {
   "_comment": "The single list of dependency versions, source URLs and hashes of the stack. Section names follow what the build scripts under scripts/ read. Edit it as described in docs/bumping.md; build.py validate-pins checks it.",
   "schema": 1,
-  "stack": 1,
+  "stack": 2,
   "repository": "joaovbs96/prism-rt-deps",
   "prefix_token": "@@PRISMRT_DEPS_PREFIX@@",
   "platforms": {
