@@ -24,10 +24,14 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Python on the manylinux image
+    # The container runs as root on a checkout it does not own; git (the archives' SOURCE_DATE_EPOCH)
+    # refuses such a repository unless it is listed as safe.
+    - name: Python and git on the manylinux image
       if: runner.os == 'Linux'
       shell: bash
-      run: echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
+      run: |
+        echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
     # Ninja, NASM (libjpeg-turbo's SIMD code), shasum (the MDL SDK script), libtinfo.so.5 (the clang 12
     # release binary) and the X11/GL headers of MaterialXRender and OpenUSD's imaging. The libraries of
@@ -167,7 +171,8 @@ runs:
       run: |
         extra=()
         [ "$STRICT" != true ] || extra+=(--strict-licences)
-        export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+        SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+        export SOURCE_DATE_EPOCH
         python build.py package --platform "$DEPS_PLATFORM" --group "$GROUP" --work build/work --root build/root \
           --out build/out "${extra[@]}"
         if [ "$GROUP" = base ]; then
