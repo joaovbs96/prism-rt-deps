@@ -15,6 +15,8 @@
 # (`xcrun metal`; Command Line Tools alone do not have it, and Xcode 26+
 # installs it with `xcodebuild -downloadComponent MetalToolchain`) and the
 # macOS 14 SDK or newer. No RTLightmap weights and no apps, as on Windows.
+# The licence and the third-party notices are copied to the prefix's
+# share/licenses/oidn/, where the packager collects them.
 #
 # Usage:
 #   scripts/macos/build_oidn_macos.sh --work-dir <deps-prefix>/src --prefix <deps-prefix>/oidn-2.5.1 \
@@ -112,6 +114,9 @@ cmake -S "$source" -B "$build" -G Ninja \
     -DOIDN_APPS=OFF -DOIDN_INSTALL_DEPENDENCIES=OFF
 cmake --build "$build" --parallel "$jobs"
 cmake --install "$build"
+mkdir -p "$prefix/share/licenses/oidn"
+cp "$source/LICENSE.txt" "$prefix/share/licenses/oidn/"
+cp "$source"/third-party-programs*.txt "$prefix/share/licenses/oidn/" 2>/dev/null || true
 
 # PrismRT's process loads one oneTBB: never install a second one.
 if ls "$prefix/lib" | grep -q '^libtbb'; then

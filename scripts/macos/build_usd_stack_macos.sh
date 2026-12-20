@@ -127,6 +127,8 @@ if [ "$usd_only" = 0 ]; then
         -DBUILD_SHARED_LIBS=ON -DNO_TUTORIALS=1 -DNO_EXAMPLES=1 -DNO_REGRESSION=1 -DNO_TESTS=1 \
         -DNO_DOC=1 -DNO_CLEW=1 -DNO_CUDA=1 -DNO_OPENCL=1 -DNO_DX=1 -DNO_PTEX=1 -DNO_GLFW=1 -DNO_TBB=1
     cmake --build "$osd_src/build" --target install "${parallel[@]}"
+    mkdir -p "$osd_prefix/share/licenses/opensubdiv"
+    cp "$osd_src/LICENSE.txt" "$osd_prefix/share/licenses/opensubdiv/"
 
     mtlx_src="$source_dir/MaterialX"
     clone https://github.com/AcademySoftwareFoundation/MaterialX "$mtlx_tag" "$mtlx_src"
@@ -137,6 +139,9 @@ if [ "$usd_only" = 0 ]; then
         -DMATERIALX_BUILD_VIEWER=OFF -DMATERIALX_BUILD_GRAPH_EDITOR=OFF -DMATERIALX_BUILD_RENDER=ON \
         -DMATERIALX_BUILD_TESTS=OFF -DMATERIALX_INSTALL_PYTHON=OFF -DMATERIALX_BUILD_DOCS=OFF
     cmake --build "$mtlx_src/build" --target install "${parallel[@]}"
+    mkdir -p "$mtlx_prefix/share/licenses/materialx"
+    cp "$mtlx_src/LICENSE" "$mtlx_prefix/share/licenses/materialx/"
+    [ ! -f "$mtlx_src/THIRD-PARTY.md" ] || cp "$mtlx_src/THIRD-PARTY.md" "$mtlx_prefix/share/licenses/materialx/"
 fi
 
 # OpenColorIO as hdx links it. The image libraries' OpenColorIO is shared; a
@@ -223,8 +228,10 @@ fi
 [ -d "$usd_prefix/lib/python/pxr/Usdviewq" ] || fail "usdview was not built (PySide6 or PyOpenGL missing?)"
 
 # The package script needs usdview's entry point as a module, and the
-# packages ship OpenUSD's licence and notice, which the install does not copy.
+# packages ship OpenUSD's licence and notice, which the install does not copy,
+# in share/licenses/openusd/, where the packager collects them.
 cp "$usd_src/pxr/usdImaging/bin/usdview/usdview.py" "$usd_prefix/lib/python/usdview.py"
-cp "$usd_src/LICENSE.txt" "$usd_prefix/LICENSE.txt"
-[ ! -f "$usd_src/NOTICE.txt" ] || cp "$usd_src/NOTICE.txt" "$usd_prefix/NOTICE.txt"
+mkdir -p "$usd_prefix/share/licenses/openusd"
+cp "$usd_src/LICENSE.txt" "$usd_prefix/share/licenses/openusd/"
+[ ! -f "$usd_src/NOTICE.txt" ] || cp "$usd_src/NOTICE.txt" "$usd_prefix/share/licenses/openusd/"
 echo "OpenUSD $usd_tag installed in $usd_prefix"

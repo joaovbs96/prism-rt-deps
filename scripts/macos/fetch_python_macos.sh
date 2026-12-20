@@ -47,6 +47,10 @@ echo "$sha256  $archive" | shasum -a 256 -c --status ||
 rm -rf "$prefix.part"
 mkdir -p "$prefix.part"
 tar -xzf "$archive" -C "$prefix.part" --strip-components=1
+# The licence (with those of the software CPython incorporates) in
+# share/licenses/cpython/, where the packager collects it.
+mkdir -p "$prefix.part/share/licenses/cpython"
+cp "$prefix.part/lib/python$minor/LICENSE.txt" "$prefix.part/share/licenses/cpython/LICENSE.txt"
 mv "$prefix.part" "$prefix"
 "$prefix/bin/python3" -c "import sys; assert sys.version.startswith('$version'), sys.version"
 echo "installed $prefix"

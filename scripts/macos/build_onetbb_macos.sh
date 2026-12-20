@@ -7,8 +7,9 @@
 # Shared, Release, no tests or examples, for PrismRT's deployment target
 # (CMAKE_OSX_DEPLOYMENT_TARGET in CMakeLists.txt), which the wheel's platform
 # tag names. The licence and the third-party notices are copied to the prefix's
-# top level, where the wheel and the packages collect them. Windows uses the
-# binary release instead.
+# share/licenses/onetbb/, where the packager collects them (at the top level
+# oneTBB's, Embree's and OIDN's would collide in the merged prefix). Windows
+# uses the binary release instead.
 #
 # Afterwards point the dependent builds at it: TBB_DIR=<prefix>/lib/cmake/TBB
 # (PrismRT, Embree, OIDN) and --tbb-root <prefix> (scripts/macos/build_usd_stack_macos.sh).
@@ -64,7 +65,8 @@ cmake -S "$src" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL
     { tail -40 "$work/onetbb.configure.log"; exit 1; }
 cmake --build "$build" -j "$jobs" > "$work/onetbb.build.log" 2>&1 || { tail -40 "$work/onetbb.build.log"; exit 1; }
 cmake --install "$build" > "$work/onetbb.install.log" 2>&1
-cp "$src/LICENSE.txt" "$src/third-party-programs.txt" "$prefix/"
+mkdir -p "$prefix/share/licenses/onetbb"
+cp "$src/LICENSE.txt" "$src/third-party-programs.txt" "$prefix/share/licenses/onetbb/"
 
 minos=$(vtool -show-build "$prefix/lib/libtbb.12.dylib" | awk '/minos/ { print $2; exit }')
 [ "$minos" = "$MACOSX_DEPLOYMENT_TARGET" ] ||
