@@ -195,9 +195,11 @@ def group_packages(pins: dict, platform: str, group: str) -> list[dict]:
     if group in ("usd-py312", "usd-nopy"):
         out = [v("opensubdiv"), v("materialx"), v("openusd")]
         if group == "usd-py312":
-            cpython = pins["python"]["linux_package"]["cpython"]["version"] if platform.startswith("linux") \
-                else pins["python"]["macos_package"]["cpython"] if platform.startswith("macos") else pins["python"]["version"]
-            out.append({"name": "cpython", "version": cpython})
+            if platform.startswith("linux"):
+                out.append({"name": "cpython", "version": pins["python"]["linux_package"]["cpython"]["version"]})
+            elif platform.startswith("macos"):
+                out.append({"name": "cpython", "version": pins["python"]["macos_package"]["cpython"]})
+            # Windows packages use the Python of the machine and ship none.
             if platform.startswith("linux"):
                 # linked statically into CPython's extension modules
                 out += [{"name": lib["name"], "version": lib["version"]}

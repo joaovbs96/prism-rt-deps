@@ -119,6 +119,12 @@ class ManifestTest(unittest.TestCase):
             for g in pins["groups"]:
                 recipes.group_packages(pins, platform, g)
 
+    def test_windows_ships_no_cpython(self):
+        pins = pinlib.load_pins()
+        names = lambda platform: [p["name"] for p in recipes.group_packages(pins, platform, "usd-py312")]
+        self.assertNotIn("cpython", names("windows-x86_64"))
+        self.assertIn("cpython", names("linux-x86_64"))
+
     def test_placeholder_expansion(self):
         pins = pinlib.load_pins()
         with tempfile.TemporaryDirectory() as tmp:
