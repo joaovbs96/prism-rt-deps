@@ -146,6 +146,9 @@ jobs:
         with:
           name: release-candidate
           path: release
+      - name: Install the OpenGL development files (the consumer finds OpenGL for USD's imaging libraries)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl-dev
       - name: Extract every profile with the consumer, scan, build and run the consumer project
         shell: bash
         run: |
