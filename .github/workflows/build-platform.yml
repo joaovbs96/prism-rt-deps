@@ -190,7 +190,7 @@ jobs:
           done
       - name: Install the OpenGL and X11 development files (the consumer finds OpenGL for USD's imaging libraries, X11 for MaterialX)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgl-dev libxt-dev
+        run: sudo apt-get update && sudo apt-get install -y libgl-dev libxt-dev libxext-dev
       - name: Scan the prefixes, build and run the consumer project
         shell: bash
         run: |
