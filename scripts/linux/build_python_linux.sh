@@ -137,8 +137,10 @@ for a in libffi.a libbz2.a liblzma.a libuuid.a; do [ -f "$static/lib/$a" ] || { 
 # sqlite3 and crypt off: the manylinux image has its own SQLite in /opt/_internal,
 # which the module would link through an absolute run path outside the prefix,
 # and libcrypt.so.1 is an optional compatibility package on newer systems;
-# nothing the stack runs needs either module.
-(cd "$src" && ./configure --prefix="$prefix" --enable-shared --with-ensurepip=install \
+# nothing the stack runs needs either module. No test suite: it is not
+# needed at run time, and its fixtures hold Windows paths the leftover scan
+# reports.
+(cd "$src" && ./configure --prefix="$prefix" --enable-shared --with-ensurepip=install --disable-test-modules \
     CFLAGS="$cflags${CFLAGS:+ $CFLAGS}" CPPFLAGS="$cppflags" LDFLAGS="$ldflags" \
     LIBFFI_CFLAGS="-I$static/include" LIBFFI_LIBS="$static/lib/libffi.a" \
     BZIP2_CFLAGS="-I$static/include" BZIP2_LIBS="$static/lib/libbz2.a" \

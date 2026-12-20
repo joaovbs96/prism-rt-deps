@@ -13,6 +13,9 @@
 #include <atomic>
 #include <cstdio>
 
+// OpenColorIO.h names this alias only in its documentation.
+namespace OCIO = OCIO_NAMESPACE;
+
 int main() {
     int failures = 0;
 
