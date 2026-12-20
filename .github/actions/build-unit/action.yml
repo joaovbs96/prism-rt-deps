@@ -1,0 +1,78 @@
+name: Build one unit of a dependency group
+description: Restores a unit's installed tree from its cache entry, or builds it with build.py and saves the entry.
+
+inputs:
+  platform:
+    required: true
+  group:
+    required: true
+  unit:
+    description: Unit name from deps_lib/recipes.py
+    required: true
+  key:
+    description: Cache key (build.py cache-plan)
+    required: true
+  paths:
+    description: Cached paths, one per line (build.py cache-plan)
+    required: true
+  cache:
+    description: Restore and save the cache entry ("true" or "false")
+    default: "false"
+  jobs:
+    description: Parallel build jobs (0 = number of cores)
+    default: "0"
+  toolchain:
+    description: Write build/root/toolchain.json before building (the base group's first unit)
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Restore ${{ inputs.unit }}
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.paths }}
+        key: ${{ inputs.key }}
+
+    # OIDN's Metal device compiles Metal shaders: Xcode 26 and newer ship the Metal Toolchain as a
+    # separate component.
+    - name: Metal Toolchain
+      if: runner.os == 'macOS' && inputs.group == 'base' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        if xcrun metal --version > /dev/null 2>&1; then
+          echo "Metal Toolchain present"
+        else
+          xcodebuild -downloadComponent MetalToolchain
+        fi
+        xcrun metal --version
+
+    - name: Toolchain
+      if: inputs.toolchain == 'true' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+      run: python ci/toolchain.py "$PLATFORM" build/root/toolchain.json
+
+    - name: Build ${{ inputs.unit }}
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        GROUP: ${{ inputs.group }}
+        UNIT: ${{ inputs.unit }}
+        JOBS: ${{ inputs.jobs }}
+      run: |
+        jobs=$JOBS
+        [ "$jobs" != 0 ] || jobs=$(python -c "import os; print(os.cpu_count() or 2)")
+        python build.py build --platform "$PLATFORM" --group "$GROUP" --unit "$UNIT" --work build/work \
+          --root build/root --jobs "$jobs"
+
+    - name: Save ${{ inputs.unit }}
+      if: inputs.cache == 'true' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.paths }}
+        key: ${{ inputs.key }}
