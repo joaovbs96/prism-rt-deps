@@ -248,6 +248,20 @@ PIN_SECTIONS = {
 }
 
 
+# The library code that runs a group's steps. Packaging (stage, relocate, elf, scan, archive, manifest, sbom,
+# group, package.py) runs after the cache is restored, so it is not part of the key.
+BUILD_CODE = ["build.py", "deps_lib/recipes.py", "deps_lib/pins.py"]
+
+
+def cache_paths(platform: str, group: str) -> list[str]:
+    """What a group's CI cache holds, relative to the repository: the installed tree, not the archives.
+    The base group keeps its whole build root (the other groups build on it); the others keep their
+    component prefixes."""
+    if group == "base":
+        return ["build/root"]
+    return [f"build/root/{pattern}" for pattern in RECIPES[platform][group].get("components", [])]
+
+
 def cache_key(pins: dict, platform: str, group: str, repo: Path) -> str:
     """Key of a group's build: its pin sections, the platform's floors and recipe, the build code and the
     scripts it runs, and the keys of the groups it links (a rebuilt base rebuilds everything above it)."""
@@ -256,10 +270,10 @@ def cache_key(pins: dict, platform: str, group: str, repo: Path) -> str:
     h = hashlib.sha256()
     h.update(json.dumps({s: pins[s] for s in PIN_SECTIONS[group]}, sort_keys=True).encode())
     h.update(json.dumps(pins["platforms"][platform], sort_keys=True).encode())
-    h.update(json.dumps(pins["groups"][group], sort_keys=True).encode())
+    h.update(json.dumps(pins["groups"][group]["links"], sort_keys=True).encode())
     h.update(json.dumps(RECIPES[platform][group], sort_keys=True).encode())
     code = sorted([*(repo / "scripts" / SCRIPT_DIRS[platform]).glob("*"), *(repo / "scripts" / "unix").glob("*"),
-                   *(repo / "deps_lib").glob("*.py"), repo / "build.py"])
+                   *(repo / p for p in BUILD_CODE)])
     for path in code:
         if path.is_file():
             h.update(path.name.encode())

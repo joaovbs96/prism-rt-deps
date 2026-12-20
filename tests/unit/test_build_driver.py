@@ -66,6 +66,73 @@ class RetryTest(unittest.TestCase):
                 result = subprocess.run([sys.executable, "-I", "-c", driver], capture_output=True, text=True)
                 self.assertNotEqual(result.returncode, 0, f"{steps}: {result.stdout}{result.stderr}")
 
+    def test_package_after_restore_matches_one_pass(self):
+        # CI caches the installed tree and packages after restoring it: the archive must not depend on
+        # file times or on whether the steps ran in the same process.
+        import shutil, sys, tempfile
+        from pathlib import Path
+        script = ("import os, sys; p = os.path.join(sys.argv[1], 'spirv-cross-1'); "
+                  "os.makedirs(p + '/lib/cmake', exist_ok=True); os.makedirs(p + '/bin', exist_ok=True); "
+                  "open(p + '/lib/cmake/x.cmake', 'w').write('set(P ' + p.replace(chr(92), '/') + ')'); "
+                  "open(p + '/bin/tool', 'w').write('#!/bin/sh'); os.chmod(p + '/bin/tool', 0o755); "
+                  "os.makedirs(p + '/share/licenses/spirv-cross', exist_ok=True); "
+                  "open(p + '/share/licenses/spirv-cross/LICENSE', 'w').write('l')")
+        saved = build.recipes.RECIPES["macos-arm64"]["tools"]
+        build.recipes.RECIPES["macos-arm64"]["tools"] = {"steps": [[sys.executable, "-c", script, "{root}"]],
+                                                          "components": ["spirv-cross-*"]}
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp = Path(tmp)
+                common = ["--platform", "macos-arm64", "--group", "tools", "--work", str(tmp / "w"),
+                          "--root", str(tmp / "r"), "--epoch", "1700000000"]
+                self.assertEqual(build.main(["build", *common, "--out", str(tmp / "o1"), "--no-retry"]), 0)
+                shutil.rmtree(tmp / "r")
+                self.assertEqual(build.main(["build", *common, "--out", str(tmp / "unused"), "--no-retry",
+                                             "--no-package"]), 0)
+                self.assertFalse((tmp / "unused").exists())
+                # a restore: same paths, new file times
+                shutil.move(str(tmp / "r"), str(tmp / "saved"))
+                shutil.copytree(tmp / "saved", tmp / "r", copy_function=shutil.copy)
+                self.assertEqual(build.main(["package", *common, "--out", str(tmp / "o2")]), 0)
+                name = "prism-rt-deps-stack-{}-macos-arm64-tools.tar.xz".format(build.pinlib.load_pins()["stack"])
+                one = (tmp / "o1" / "macos-arm64" / name).read_bytes()
+                self.assertEqual(one, (tmp / "o2" / "macos-arm64" / name).read_bytes())
+        finally:
+            build.recipes.RECIPES["macos-arm64"]["tools"] = saved
+
+    def test_cache_holds_trees_not_archives(self):
+        from deps_lib import recipes
+        for platform, groups in recipes.RECIPES.items():
+            for group, recipe in groups.items():
+                paths = recipes.cache_paths(platform, group)
+                self.assertFalse(any(p.startswith("build/out") for p in paths), (platform, group))
+                if group != "base":
+                    self.assertEqual(paths, [f"build/root/{c}" for c in recipe.get("components", [])])
+
+    def test_packaging_code_is_not_in_the_key(self):
+        import copy, shutil, tempfile
+        from pathlib import Path
+        from deps_lib import pins as pinlib, recipes
+        pins = pinlib.load_pins()
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            for part in ("scripts", "deps_lib"):
+                shutil.copytree(build.REPO / part, repo / part)
+            shutil.copy(build.REPO / "build.py", repo)
+            keys = {(p, g): recipes.cache_key(pins, p, g, repo) for p in recipes.RECIPES for g in pins["groups"]
+                    if "todo" not in recipes.RECIPES[p][g]}
+            for name in ("archive", "manifest", "sbom", "scan", "stage", "relocate", "elf", "group"):
+                with open(repo / "deps_lib" / f"{name}.py", "a") as f:
+                    f.write("\n# packaging change\n")
+            (repo / "package.py").write_text("# packaging change\n")
+            changed = copy.deepcopy(pins)
+            changed["stack"] += 1
+            changed["limits"]["max_asset_bytes"] += 1
+            changed["forbidden"]["paths"].append("**/*.foo")
+            changed["groups"]["usd-py312"]["exclude"].append("**/foo/**")
+            for (p, g), key in keys.items():
+                self.assertEqual(key, recipes.cache_key(changed, p, g, repo), (p, g))
+
     def test_todo_group_is_reported(self):
         with self.assertRaises(NotImplementedError):
             build.recipes.raw_steps("macos-arm64", "usd-nopy")

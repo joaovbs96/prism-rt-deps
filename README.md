@@ -90,7 +90,9 @@ python package.py release --in build/out --out build/release --commit <sha>
 roots of the groups it links (the base group first). It stages only what the group added, replaces
 build-machine prefixes in installed text files by a token, checks for forbidden files and leftovers,
 and writes the archive. A failing build step is retried once and the retry is logged. Downloads retry
-with exponential backoff and are hash-checked before use.
+with exponential backoff and are hash-checked before use. `--no-package` stops after the steps, and
+`build.py package` packages a build root built earlier: CI caches the installed trees, not the
+archives, and packages on every run.
 
 Requirements per platform are in the headers of the scripts: a C++ toolchain, CMake, Ninja, Python 3.12;
 Visual Studio 2022 on Windows; on macOS Xcode with its Metal Toolchain (OIDN's Metal device compiles
