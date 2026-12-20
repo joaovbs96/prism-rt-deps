@@ -40,10 +40,11 @@ runs:
           libXt-devel mesa-libGL-devel
         dnf clean all
 
+    # 3.12.10 is the last 3.12 with macOS and Windows builds (later 3.12 releases are source only).
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       if: runner.os != 'Linux'
       with:
-        python-version: "3.12.16"
+        python-version: "3.12.10"
 
     - name: Visual Studio environment
       if: runner.os == 'Windows'
