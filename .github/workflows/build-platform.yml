@@ -128,7 +128,7 @@ jobs:
           strict-licences: ${{ inputs.strict-licences }}
 
   collect:
-    name: collect ${{ inputs.platform }}
+    name: collect
     needs: [base, usd-py312, usd-nopy, mdl, tools]
     # usd-nopy may be skipped; the others must have succeeded.
     if: ${{ !cancelled() && needs.base.result == 'success' && needs.usd-py312.result == 'success' && needs.mdl.result == 'success' && needs.tools.result == 'success' && (needs.usd-nopy.result == 'success' || needs.usd-nopy.result == 'skipped') }}
@@ -158,7 +158,7 @@ jobs:
 
   # Each platform is tested as soon as its own archives are collected.
   test:
-    name: test ${{ inputs.platform }}
+    name: test
     needs: collect
     # usd-nopy may be skipped further up, which would skip this job without the explicit condition.
     if: ${{ !cancelled() && needs.collect.result == 'success' }}
