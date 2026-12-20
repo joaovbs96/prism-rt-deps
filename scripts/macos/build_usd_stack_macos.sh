@@ -195,10 +195,14 @@ echo "OpenColorIO for hdx: $ocio_libraries"
 # any Python of that version.
 usd_src="$source_dir/OpenUSD"
 clone https://github.com/PixarAnimationStudios/OpenUSD "$usd_tag" "$usd_src"
+# The scripts and pxrConfig.cmake name the shipped Python (a venv's base), as
+# on Linux; the venv's modules stay importable for the build.
+interpreter="$python_root/bin/python3"
+export PYTHONPATH="$("$python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')${PYTHONPATH:+:$PYTHONPATH}"
 cmake -S "$usd_src" -B "$usd_src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$usd_prefix" \
-    -DPython3_EXECUTABLE="$python" -DPython3_ROOT_DIR="$python_root" \
-    -DPXR_PY_UNDEFINED_DYNAMIC_LOOKUP=ON -DPXR_PYTHON_SHEBANG="$python" -DPYSIDEUICBINARY="$uic" \
+    -DPython3_EXECUTABLE="$interpreter" -DPython3_ROOT_DIR="$python_root" \
+    -DPXR_PY_UNDEFINED_DYNAMIC_LOOKUP=ON -DPXR_PYTHON_SHEBANG="$interpreter" -DPYSIDEUICBINARY="$uic" \
     -DTBB_DIR="$tbb_root/lib/cmake/TBB" -DPXR_FIND_TBB_IN_CONFIG=ON \
     -DPXR_PYTHON_INSTALL_DIR=lib/python \
     -DOpenSubdiv_DIR="$osd_prefix/lib/cmake/OpenSubdiv" \
