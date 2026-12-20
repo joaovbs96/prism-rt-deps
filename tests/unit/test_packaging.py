@@ -158,6 +158,30 @@ class RunPathTest(unittest.TestCase):
                          ["$ORIGIN/../oidn-2.5.10/lib"])
 
 
+class BuildRootComponentsTest(unittest.TestCase):
+    def test_linked_group_paths_map_to_the_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            usd = root / "openusd-26.08"
+            images = root / "image-deps-oiio3.1.14.0-ocio2.6.0"
+            for d in (usd / "cmake", images / "include"):
+                d.mkdir(parents=True)
+            text = usd / "cmake" / "pxrTargets.cmake"
+            text.write_text(f'INTERFACE_INCLUDE_DIRECTORIES "{images}/include;{usd}/include"\n', encoding="utf-8")
+            prefixes = group.build_root_components("linux-x86_64", [usd], root)
+            self.assertEqual(prefixes, [usd, images])
+            roots = [str(c) for c in prefixes] + [str(root)]
+            relocate.to_token(usd, ["cmake/pxrTargets.cmake"], roots, "@PREFIX@")
+            self.assertEqual(text.read_text(encoding="utf-8"),
+                             'INTERFACE_INCLUDE_DIRECTORIES "@PREFIX@/include;@PREFIX@/include"\n')
+
+    def test_other_platforms_keep_their_own_components(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "other").mkdir()
+            self.assertEqual(group.build_root_components("windows-x86_64", [root / "mine"], root), [root / "mine"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
