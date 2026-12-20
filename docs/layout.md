@@ -32,6 +32,12 @@ component prefix under the build root (some upstream projects write their instal
 directories there whatever `CMAKE_INSTALL_RPATH` says) become the same folder relative to `$ORIGIN`
 in the merged prefix (`deps_lib/elf.py`, with patchelf). The build root itself is left as built.
 
+`package.py verify` reads the `DT_NEEDED` entries of every Linux ELF file in the archives and fails
+the release when a profile's files need a library that neither the profile's prefix nor the system
+provides. The system set is glibc, the GCC runtime (`libstdc++`, `libgcc_s`) and the OpenGL/X11
+libraries (`deps_lib/elf.py` `SYSTEM_LIBRARIES`); everything else ships in the prefix or is linked
+statically, so a prefix runs on any distribution newer than the build image.
+
 ## Manifest
 
 `manifest.json` ([schema](../schema/manifest.schema.json)) names, per platform, every asset with its

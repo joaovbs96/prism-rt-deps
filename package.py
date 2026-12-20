@@ -8,7 +8,8 @@
 `release` reads <in>/<platform>/<group>.asset.json (+ archives), checks the groups of every profile do
 not overlap, optionally mirrors the upstream sources and build inputs (hash-checked downloads), and
 writes into <out>: every archive, manifest.json, SHA256SUMS and sbom.spdx.json.
-`verify` re-hashes the files of a release folder against its manifest and SHA256SUMS; the publish
+`verify` re-hashes the files of a release folder against its manifest and SHA256SUMS, checks that
+every library a Linux ELF file needs is in its profile or is a system library; the publish
 job runs it on the draft's assets before publishing.
 """
 from __future__ import annotations
@@ -26,7 +27,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent
 sys.path.insert(0, str(REPO))
 
-from deps_lib import archive, download, manifest as mf, pins as pinlib, sbom  # noqa: E402
+from deps_lib import archive, download, elf, manifest as mf, pins as pinlib, sbom  # noqa: E402
 
 
 def collect(in_dir: Path, pins: dict) -> tuple[dict, dict]:
@@ -160,6 +161,19 @@ def cmd_verify(args) -> int:
             for entry in (asset, asset.get("symbols")):
                 if entry and sums.get(entry["file"]) != entry["sha256"]:
                     bad.append(f"{entry['file']}: manifest and SHA256SUMS disagree")
+    # Linux: every library an ELF file of a profile needs is in that profile's prefix or is a
+    # system library (glibc, the GCC runtime, OpenGL/X11), so the prefix runs on any newer system.
+    for platform, info in doc["platforms"].items():
+        if not platform.startswith("linux"):
+            continue
+        scanned = {}
+        for group, asset in info["assets"].items():
+            path = folder / asset["file"]
+            if path.exists():
+                scanned[group] = elf.archive_elf_needs(path)
+        for profile, members in sorted(info.get("profiles", {}).items()):
+            groups = {g: scanned[g] for g in members if g in scanned}
+            bad += [f"{platform} {profile}: {m}" for m in elf.missing_libraries(groups)]
     for message in bad:
         print(message, file=sys.stderr)
     print("release folder verified" if not bad else f"{len(bad)} problem(s)")

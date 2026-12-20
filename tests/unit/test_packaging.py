@@ -1,4 +1,6 @@
 import json
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -158,3 +160,28 @@ class RunPathTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NeededLibrariesTest(unittest.TestCase):
+    def test_profile_libraries_and_system_ones_are_found(self):
+        groups = {"base": ({"libtbb.so.12", "libOpenImageIO.so.3.1"}, {"lib/libOpenImageIO.so.3.1": ["libtbb.so.12", "libc.so.6"]}),
+                  "usd-nopy": ({"libusd_hd.so"}, {"lib/libusd_hd.so": ["libtbb.so.12", "libGL.so.1", "libstdc++.so.6"]})}
+        self.assertEqual(elf.missing_libraries(groups), [])
+
+    def test_library_outside_the_prefix_is_reported(self):
+        groups = {"usd-py312": ({"_ctypes.so"}, {"lib/python3.12/lib-dynload/_ctypes.so": ["libffi.so.6", "libc.so.6"]})}
+        problems = elf.missing_libraries(groups)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("libffi.so.6", problems[0])
+        # a group of another profile does not provide it
+        self.assertIn("libgomp.so.1", elf.missing_libraries({"usd-nopy": (set(), {"lib/a.so": ["libgomp.so.1"]})})[0])
+
+    def test_not_elf(self):
+        self.assertIsNone(elf.needed_from_bytes(b"#!/bin/sh\n"))
+        self.assertIsNone(elf.needed_from_bytes(b"\x7fELF\x01\x01" + b"\0" * 60))  # 32-bit
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and Path(sys.executable).is_file(), "needs a Linux ELF file")
+    def test_reads_the_interpreter(self):
+        needed = elf.needed_from_bytes(Path(os.path.realpath(sys.executable)).read_bytes())
+        self.assertIsInstance(needed, list)
+        self.assertTrue(any(n.startswith("libc.so") for n in needed) or needed == [])
