@@ -60,17 +60,19 @@ def rewrite_entries(rel: str, entries: list[str], components: list[str]) -> list
 
 def relative_runpaths(prefix: Path | str, files: list[str], components: list[Path | str]) -> tuple[list[str], list[str]]:
     """Rewrites the run paths of the ELF files among `files` (prefix-relative). Returns (changed files,
-    problems). Needs readelf and patchelf; their absence is a problem when an entry must change."""
+    problems). Needs readelf when there are ELF files, and patchelf when an entry must change; their
+    absence is then a problem."""
     prefix = Path(prefix)
+    elf_files = [rel for rel in files if is_elf(prefix / rel)]
+    if not elf_files:
+        return [], []
     readelf, patchelf = shutil.which("readelf"), shutil.which("patchelf")
     if not readelf:
         return [], ["readelf not found: the run paths of the ELF files were not checked"]
     roots = [str(Path(c)) for c in components]
     changed, problems = [], []
-    for rel in files:
+    for rel in elf_files:
         path = prefix / rel
-        if not is_elf(path):
-            continue
         current = read_runpath(path, readelf)
         if current is None:
             continue
