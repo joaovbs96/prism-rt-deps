@@ -5,5 +5,6 @@ $install = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Compo
 if (-not $install) { throw "no Visual Studio with the C++ x64 tools found" }
 $vcvars = Join-Path $install "VC\Auxiliary\Build\vcvars64.bat"
 cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
-    if ($_ -match '^([^=]+)=(.*)$') { "$($Matches[1])=$($Matches[2])" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 }
+    # PowerShell 7's module path would make the build scripts' Windows PowerShell load its modules.
+    if ($_ -match '^([^=]+)=(.*)$' -and $Matches[1] -ne 'PSModulePath' -and $Matches[1] -notlike 'POWERSHELL_*') { "$($Matches[1])=$($Matches[2])" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 }
 }
