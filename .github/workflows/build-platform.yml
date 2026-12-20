@@ -18,7 +18,11 @@ on:
         type: string
         default: ""
       cache:
-        description: Use the per-group caches (never for releases)
+        description: Restore the per-unit caches (never for releases)
+        type: boolean
+        default: false
+      save-cache:
+        description: Save the units built (with cache on; pushes to main and runs started by hand)
         type: boolean
         default: false
       nopy:
@@ -47,6 +51,7 @@ jobs:
           platform: ${{ inputs.platform }}
           group: base
           cache: ${{ inputs.cache }}
+          save-cache: ${{ inputs.save-cache }}
           strict-licences: ${{ inputs.strict-licences }}
 
   usd-py312:
@@ -64,6 +69,7 @@ jobs:
           platform: ${{ inputs.platform }}
           group: usd-py312
           cache: ${{ inputs.cache }}
+          save-cache: ${{ inputs.save-cache }}
           strict-licences: ${{ inputs.strict-licences }}
 
   usd-nopy:
@@ -82,6 +88,7 @@ jobs:
           platform: ${{ inputs.platform }}
           group: usd-nopy
           cache: ${{ inputs.cache }}
+          save-cache: ${{ inputs.save-cache }}
           strict-licences: ${{ inputs.strict-licences }}
 
   mdl:
@@ -99,6 +106,7 @@ jobs:
           platform: ${{ inputs.platform }}
           group: mdl
           cache: ${{ inputs.cache }}
+          save-cache: ${{ inputs.save-cache }}
           strict-licences: ${{ inputs.strict-licences }}
 
   tools:
@@ -116,6 +124,7 @@ jobs:
           platform: ${{ inputs.platform }}
           group: tools
           cache: ${{ inputs.cache }}
+          save-cache: ${{ inputs.save-cache }}
           strict-licences: ${{ inputs.strict-licences }}
 
   collect:

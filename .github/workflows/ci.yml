@@ -1,8 +1,9 @@
 name: CI
 
 # Checks on every change; the platform builds run on pushes to main, on demand and monthly.
-# A run on main fills the per-group caches. The monthly run builds without caches to catch
-# upstream changes and runner image drift early.
+# Pushes to main and runs started by hand (on any branch) fill the per-unit caches; pull requests
+# never write them. The monthly run builds without caches to catch upstream changes and runner image
+# drift early.
 
 on:
   pull_request:
@@ -59,6 +60,7 @@ jobs:
       runs-on: ubuntu-24.04
       container: quay.io/pypa/manylinux_2_28_x86_64@sha256:a68affc83eb85ea2d53c3ae9a72166148da53633b0a0e78b09b4ada08d958f5e
       cache: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.cache) }}
+      save-cache: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
   macos:
     needs: checks
@@ -69,6 +71,7 @@ jobs:
       runs-on: macos-26
       nopy: false
       cache: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.cache) }}
+      save-cache: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
   windows:
     needs: checks
@@ -79,3 +82,4 @@ jobs:
       runs-on: windows-2022
       nopy: false
       cache: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.cache) }}
+      save-cache: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}

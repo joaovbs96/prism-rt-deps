@@ -18,6 +18,9 @@ inputs:
   cache:
     description: Restore and save the cache entry ("true" or "false")
     default: "false"
+  save-cache:
+    description: Save the cache entry after building ("true" or "false"; never on pull requests)
+    default: "false"
   jobs:
     description: Parallel build jobs (0 = number of cores)
     default: "0"
@@ -71,7 +74,7 @@ runs:
           --root build/root --jobs "$jobs"
 
     - name: Save ${{ inputs.unit }}
-      if: inputs.cache == 'true' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      if: inputs.cache == 'true' && inputs.save-cache == 'true' && steps.cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ inputs.paths }}
