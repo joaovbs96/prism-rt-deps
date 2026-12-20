@@ -5,7 +5,8 @@ Every library is built from its stock upstream sources (no patches, forks or ove
 a set of archives per platform that extract into one prefix, with a manifest that names every file,
 hash and package.
 
-Releases are tagged `stack-<N>`. A tag is one immutable GitHub release, built only by CI from that tag.
+Releases are tagged `stack-<N>`. A tag is one immutable GitHub release of the archives that CI built
+and tested on `main` for the tagged commit.
 
 ## Using a release
 
@@ -105,16 +106,19 @@ Every git-sourced dependency is checked after the clone against the commit pinne
 
 ## Trust model
 
-A release is immutable and built only by CI from a signed `stack-<N>` tag whose signer is listed in
-`.github/TAGGERS`. Each asset is attested, the manifest lists every SHA-256, and a consumer's lock pins
+A release is immutable and published only by CI from a signed `stack-<N>` tag whose signer is listed in
+`.github/TAGGERS`. It promotes the archives of the CI run on `main` for the tagged commit after checking
+the build-provenance attestation that run made for each of them. Each asset is attested again, the manifest lists every SHA-256, and a consumer's lock pins
 the manifest. Verification commands are in [docs/bumping.md](docs/bumping.md). The repository settings
 must enable immutable releases, protect `main`, and require a reviewer on the `release` environment.
 
 ## Contributing
 
 Propose a version change as a pull request that edits `pins.json` ([docs/bumping.md](docs/bumping.md)).
-CI validates the pins, runs the unit tests and lints the workflows; platform builds run after merge. A
-maintainer signs and pushes the tag and approves the publish.
+CI validates the pins, runs the unit tests and lints the workflows; platform builds run after merge.
+Each build unit (a script and what it installs) is cached under a key made of its pins, its scripts and
+the units it links, so a change rebuilds only the units it touches, and a failed run resumes at the unit
+that failed. A maintainer signs and pushes the tag and approves the publish.
 
 ## Updating a dependency
 
