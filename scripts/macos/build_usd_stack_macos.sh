@@ -142,6 +142,9 @@ if [ "$usd_only" = 0 ]; then
     mkdir -p "$mtlx_prefix/share/licenses/materialx"
     cp "$mtlx_src/LICENSE" "$mtlx_prefix/share/licenses/materialx/"
     [ ! -f "$mtlx_src/THIRD-PARTY.md" ] || cp "$mtlx_src/THIRD-PARTY.md" "$mtlx_prefix/share/licenses/materialx/"
+    # MaterialX installs its licence, notices, README and change log at the
+    # prefix's top level, where they would collide in the merged prefix.
+    rm -f "$mtlx_prefix/LICENSE" "$mtlx_prefix/THIRD-PARTY.md" "$mtlx_prefix/README.md" "$mtlx_prefix/CHANGELOG.md"
 fi
 
 # OpenColorIO as hdx links it. The image libraries' OpenColorIO is shared; a
