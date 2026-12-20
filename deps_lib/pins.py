@@ -51,8 +51,8 @@ def validate_pins(pins: dict) -> list[str]:
     for key in ("sha512", "sha512_zip"):
         if not _hex_ok(pins.get("mdl_sdk", {}).get("boost", {}).get(key, ""), "sha512"):
             errors.append(f"mdl_sdk.boost.{key} is not 128 hex digits")
-    if not _hex_ok(pins.get("mdl_sdk", {}).get("clang_macos", {}).get("sha512", ""), "sha512"):
-        errors.append("mdl_sdk.clang_macos.sha512 is not 128 hex digits")
+    if not _hex_ok(pins.get("mdl_sdk", {}).get("clang_macos", {}).get("sha256", ""), "sha256"):
+        errors.append("mdl_sdk.clang_macos.sha256 is not 64 hex digits")
     for key in ("openusd", "opensubdiv", "materialx", "mdl_sdk", "dxc"):
         if not re.fullmatch(r"[0-9a-f]{40}", pins.get(key, {}).get("commit", "")):
             errors.append(f"{key}.commit is not a 40 digit commit")
@@ -200,8 +200,8 @@ def iter_sources(pins: dict) -> list[dict]:
     add("clang-linux", m["clang"], f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{m['clang']}/{cl['archive']}",
         "sha512", cl["sha512"], "build-input", ["linux-x86_64"])
     cm = m["clang_macos"]
-    add("clang-macos", cm["version"], f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{cm['version']}/{cm['archive']}",
-        "sha512", cm["sha512"], "build-input", ["macos-arm64"])
+    add("clang-macos", m["clang"], f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{m['clang']}/{cm['archive']}",
+        "sha256", cm["sha256"], "build-input", ["macos-arm64"])
     b = m["boost"]
     add("boost", b["version"], f"https://github.com/boostorg/boost/releases/download/{b['release']}/{b['release']}-cmake.tar.xz",
         "sha512", b["sha512"], "build-input", ["linux-x86_64", "macos-arm64"])
