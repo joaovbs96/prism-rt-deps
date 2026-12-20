@@ -14,18 +14,6 @@ class PackagingError(RuntimeError):
     pass
 
 
-def build_root_components(platform: str, components: list[Path], root: Path) -> list[Path]:
-    """The component prefixes whose paths map to the stack prefix: the group's own and, on Linux,
-    every directory under the build root (the linked groups' components). All of a profile's groups
-    extract into one prefix, so a path into another group's component (USD's CMake files naming the
-    base group's OpenColorIO) maps to the prefix too, not to a folder of that name inside it.
-    """
-    under_root = []
-    if platform.startswith("linux") and Path(root).is_dir():
-        under_root = [c for c in sorted(Path(root).iterdir()) if c.is_dir()]
-    return [*components, *[c for c in under_root if c not in components]]
-
-
 def package_group(pins: dict, platform: str, group: str, components: list[Path], root: Path, work_dirs: list[Path],
                   out_dir: Path, epoch: int, *, strict_licences: bool = False, log=print) -> dict:
     """Stages, rewrites, checks and archives one group. Returns the asset record for the manifest.
@@ -40,7 +28,7 @@ def package_group(pins: dict, platform: str, group: str, components: list[Path],
         shutil.rmtree(staging)
     files = stage.merge_components(components, staging, exclude=spec.get("exclude"))
     token = pins["prefix_token"]
-    prefixes = build_root_components(platform, components, root)
+    prefixes = [*components, *[c for c in recipes.stack_components(platform, root) if c not in components]]
     roots = [str(c) for c in prefixes] + [str(root)] + [str(w) for w in work_dirs]
     fixups = relocate.to_token(staging, files, roots, token)
     problems: list[str] = []

@@ -224,6 +224,21 @@ def resolve_components(platform: str, group: str, root: Path) -> list[Path]:
     return found
 
 
+def stack_components(platform: str, root: Path) -> list[Path]:
+    """The component prefixes of every group of the platform found under the build root.
+
+    All of a profile's groups extract into one prefix, so a path into any group's component (USD's
+    CMake files naming the base group's OpenColorIO or oneTBB) maps to the prefix, wherever the
+    component sits under the root (onetbb-*, prebuilt/tbb/oneapi-tbb-*, usd-stack/usd). Groups not
+    built under this root are skipped.
+    """
+    found: list[Path] = []
+    for recipe in RECIPES[platform].values():
+        for pattern in recipe.get("components", []):
+            found += [Path(h) for h in sorted(globmod.glob(str(Path(root) / pattern))) if Path(h).is_dir()]
+    return list(dict.fromkeys(found))
+
+
 PIN_SECTIONS = {
     "base": ["onetbb", "embree", "oidn", "image_deps"],
     "usd-py312": ["openusd", "materialx", "opensubdiv", "python"],

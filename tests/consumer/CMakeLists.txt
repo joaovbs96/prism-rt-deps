@@ -4,6 +4,7 @@ project(prismrt_deps_consumer CXX)
 # Configure with -DCMAKE_PREFIX_PATH=<prefix> only (the prefix of fetch_deps.py), on a prefix that was
 # moved: this proves the installed CMake packages carry no build-machine paths.
 option(CONSUMER_USD "Also use OpenUSD and MaterialX (the usd groups)" ON)
+option(CONSUMER_USD_IMAGING "Also use Hydra's task library and usdImagingGL (usd-py312: Storm and GL)" OFF)
 option(CONSUMER_MDL "Also include the MDL SDK headers (the mdl group)" ON)
 
 find_package(TBB REQUIRED)
@@ -21,6 +22,12 @@ if(CONSUMER_USD)
   find_package(MaterialX REQUIRED)
   target_compile_definitions(consumer PRIVATE CONSUMER_USD=1)
   target_link_libraries(consumer PRIVATE usd MaterialXCore MaterialXFormat)
+  if(CONSUMER_USD_IMAGING)
+    # Their usage requirements name OpenColorIO and oneTBB from the base group: a path that does not
+    # resolve inside the prefix fails the configure here.
+    target_compile_definitions(consumer PRIVATE CONSUMER_USD_IMAGING=1)
+    target_link_libraries(consumer PRIVATE hdx usdImagingGL)
+  endif()
 endif()
 if(CONSUMER_MDL)
   find_path(MDL_INCLUDE_DIR mi/neuraylib/version.h PATH_SUFFIXES include REQUIRED)

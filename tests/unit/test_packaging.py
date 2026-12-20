@@ -158,28 +158,41 @@ class RunPathTest(unittest.TestCase):
                          ["$ORIGIN/../oidn-2.5.10/lib"])
 
 
-class BuildRootComponentsTest(unittest.TestCase):
-    def test_linked_group_paths_map_to_the_prefix(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "root"
-            usd = root / "openusd-26.08"
-            images = root / "image-deps-oiio3.1.14.0-ocio2.6.0"
-            for d in (usd / "cmake", images / "include"):
-                d.mkdir(parents=True)
-            text = usd / "cmake" / "pxrTargets.cmake"
-            text.write_text(f'INTERFACE_INCLUDE_DIRECTORIES "{images}/include;{usd}/include"\n', encoding="utf-8")
-            prefixes = group.build_root_components("linux-x86_64", [usd], root)
-            self.assertEqual(prefixes, [usd, images])
-            roots = [str(c) for c in prefixes] + [str(root)]
-            relocate.to_token(usd, ["cmake/pxrTargets.cmake"], roots, "@PREFIX@")
-            self.assertEqual(text.read_text(encoding="utf-8"),
-                             'INTERFACE_INCLUDE_DIRECTORIES "@PREFIX@/include;@PREFIX@/include"\n')
+class StackComponentsTest(unittest.TestCase):
+    """Paths into any group's component map to the prefix, for each platform's layout."""
 
-    def test_other_platforms_keep_their_own_components(self):
+    LAYOUTS = {
+        "linux-x86_64": (["image-deps-oiio3.1.14.0-ocio2.6.0", "onetbb-2022.2.0", "openusd-26.08", "python-3.12.16"],
+                         "openusd-26.08"),
+        "windows-x86_64": (["image-deps-oiio3.1.14.0-ocio2.6.0", "prebuilt/tbb/oneapi-tbb-2022.2.0", "prebuilt/embree",
+                            "usd-stack/usd", "usd-stack/mtlx"], "usd-stack/usd"),
+        "macos-arm64": (["image-deps-oiio3.1.14.0-ocio2.6.0", "onetbb-2022.2.0", "usd-stack/usd", "usd-stack/osd"],
+                        "usd-stack/usd"),
+    }
+
+    def test_every_group_component_maps_to_the_prefix(self):
+        for platform, (dirs, own) in self.LAYOUTS.items():
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "root"
+                for d in dirs:
+                    (root / d / "include").mkdir(parents=True)
+                (root / "venv").mkdir()  # not a component
+                found = recipes.stack_components(platform, root)
+                self.assertEqual(sorted(found), sorted(root / d for d in dirs))
+                usd = root / own
+                (usd / "cmake").mkdir()
+                text = usd / "cmake" / "pxrTargets.cmake"
+                others = [root / d for d in dirs if d != own]
+                text.write_text(";".join(f"{d}/include" for d in others) + f";{root}/venv/x\n", encoding="utf-8")
+                prefixes = [usd, *[c for c in found if c != usd]]
+                relocate.to_token(usd, ["cmake/pxrTargets.cmake"], [str(c) for c in prefixes] + [str(root)], "@PREFIX@")
+                self.assertEqual(text.read_text(encoding="utf-8"),
+                                 ";".join("@PREFIX@/include" for _ in others) + ";@PREFIX@/venv/x\n")
+
+    def test_groups_not_built_are_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "other").mkdir()
-            self.assertEqual(group.build_root_components("windows-x86_64", [root / "mine"], root), [root / "mine"])
+            (Path(tmp) / "onetbb-2022.2.0").mkdir()
+            self.assertEqual(recipes.stack_components("linux-x86_64", Path(tmp)), [Path(tmp) / "onetbb-2022.2.0"])
 
 
 if __name__ == "__main__":
