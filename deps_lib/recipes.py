@@ -62,7 +62,15 @@ RECIPES: dict[str, dict[str, dict]] = {
             "steps": [["bash", "{scripts}/build_dxc_linux.sh", "{work}/dxc", "{root}", "{jobs}", "2"]],
             "components": ["dxc-vulkansdk-*"],
         },
-        "usd-fileformats": {"todo": "no Linux script for the file format plugins yet"},
+        "usd-fileformats": {
+            "steps": [
+                ["bash", "{scripts}/build_usd_fileformats_linux.sh", "--work-dir", "{work}/fileformats", "--root", "{root}",
+                 "--usd-root", "{glob:openusd-*}", "--opensubdiv-root", "{glob:opensubdiv-*}",
+                 "--materialx-root", "{glob:materialx-*}", "--image-deps-root", "{glob:image-deps-*}",
+                 "--tbb-root", "{glob:onetbb-*}", "--python-root", "{glob:python-*}", "--jobs", "{jobs}"],
+            ],
+            "components": ["usd-fileformats-*"],
+        },
     },
     "macos-arm64": {
         "base": {
