@@ -166,6 +166,8 @@ function Install-Licences([string] $prefix, [string] $name, [string[]] $files) {
 }
 Install-Licences $osdPrefix "opensubdiv" @("$osdSrc\LICENSE.txt")
 Install-Licences $mtlxPrefix "materialx" @("$mtlxSrc\LICENSE", "$mtlxSrc\THIRD-PARTY.md")
+# The install's top-level documents would collide with those of other groups' components.
+Get-ChildItem -LiteralPath $mtlxPrefix -File | Remove-Item -Force
 }
 
 # OpenUSD. Since 26.08 the Python modules default to Lib\site-packages on
@@ -204,8 +206,6 @@ if (Get-ChildItem $usdPrefix -Recurse -Filter "OpenColorIO*.dll" -File) {
 # The package script needs the usdview entry point, which the install only
 # provides as an extensionless wrapper.
 Copy-Item (Join-Path $usdSrc "pxr\usdImaging\bin\usdview\usdview.py") (Join-Path $usdPrefix "lib\python\usdview.py")
-Copy-Item (Join-Path $usdSrc "LICENSE.txt") (Join-Path $usdPrefix "LICENSE.txt")
-Copy-Item (Join-Path $usdSrc "NOTICE.txt") (Join-Path $usdPrefix "NOTICE.txt") -ErrorAction SilentlyContinue
 $usdLicences = Join-Path $usdPrefix "share\licenses\openusd"
 New-Item -ItemType Directory -Force -Path $usdLicences | Out-Null
 Copy-Item (Join-Path $usdSrc "LICENSE.txt"), (Join-Path $usdSrc "NOTICE.txt") -Destination $usdLicences
