@@ -38,15 +38,18 @@ def variants(root: str) -> list[str]:
     return sorted(forms, key=len, reverse=True)
 
 
-def to_token(prefix: Path | str, files: list[str], roots: list[str], token: str) -> list[str]:
+def to_token(prefix: Path | str, files: list[str], roots: list[str], token: str,
+             subdirs: dict[str, str] | None = None) -> list[str]:
     """Rewrites every spelling of each old root to token; returns the files changed.
 
+    `subdirs` maps a root to the folder of the prefix that takes its place (root -> token/folder).
     Text files are rewritten as bytes (line endings stay).
     """
     prefix = Path(prefix)
-    spellings = [s for r in roots for s in variants(str(r))]
-    spellings.sort(key=len, reverse=True)
-    patterns = [_pattern(s) for s in spellings]
+    pairs = [(s, token) for r in roots for s in variants(str(r))]
+    pairs += [(s, f"{token}/{folder}") for r, folder in (subdirs or {}).items() for s in variants(str(r))]
+    pairs.sort(key=lambda pair: len(pair[0]), reverse=True)
+    patterns = [(_pattern(s), r.encode()) for s, r in pairs]
     changed = []
     for rel in files:
         path = prefix / rel
@@ -54,8 +57,8 @@ def to_token(prefix: Path | str, files: list[str], roots: list[str], token: str)
             continue
         data = path.read_bytes()
         new = data
-        for pattern in patterns:
-            new = pattern.sub(token.encode().replace(b"\\", b"\\\\"), new)
+        for pattern, replacement in patterns:
+            new = pattern.sub(lambda _m, r=replacement: r, new)
         if new != data:
             path.write_bytes(new)
             changed.append(rel)

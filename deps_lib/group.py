@@ -41,7 +41,9 @@ def package_group(pins: dict, platform: str, group: str, components: list[Path],
     token = pins["prefix_token"]
     prefixes = [*components, *[c for c in recipes.stack_components(platform, root) if c not in components]]
     roots = [str(c) for c in prefixes] + [str(root)] + [str(w) for w in work_dirs]
-    fixups = relocate.to_token(staging, files, roots, token)
+    # Windows packages ship no Python; the build's one maps to the prefix's python folder, as on the other platforms.
+    python_root = {str(Path(sys.executable).parent): "python"} if platform.startswith("windows") and group == "usd-py312" else None
+    fixups = relocate.to_token(staging, files, roots, token, python_root)
     problems: list[str] = []
     if platform.startswith("linux"):
         runpaths, runpath_problems = elf.relative_runpaths(staging, files, prefixes)

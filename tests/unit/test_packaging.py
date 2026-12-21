@@ -60,6 +60,17 @@ class StageRelocateTest(unittest.TestCase):
             self.assertEqual(relocate.from_token(staging, fixed, "@@T@@", tmp / "final"), 1)
             self.assertIn((tmp / "final").as_posix() + "/include", (staging / fixed[0]).read_text())
 
+    def test_subdir_roots_map_into_the_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            write(tmp / "bin" / "usdview", "#!/opt/tool/Python/3.12/x64/python.exe\n")
+            write(tmp / "cmake" / "t.cmake", 'set(I "/opt/tool/Python/3.12/x64/include;/b/root/lib")')
+            fixed = relocate.to_token(tmp, ["bin/usdview", "cmake/t.cmake"], ["/b/root"], "@@T@@",
+                                      {"/opt/tool/Python/3.12/x64": "python"})
+            self.assertEqual(fixed, ["bin/usdview", "cmake/t.cmake"])
+            self.assertEqual((tmp / "bin" / "usdview").read_text(), "#!@@T@@/python/python.exe\n")
+            self.assertEqual((tmp / "cmake" / "t.cmake").read_text(), 'set(I "@@T@@/python/include;@@T@@/lib")')
+
     def test_leftovers_and_forbidden(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
