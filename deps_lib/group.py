@@ -1,7 +1,10 @@
 """Turns the component prefixes of one built group into its release archives and asset record."""
 from __future__ import annotations
 
+import os
 import shutil
+import stat
+import sys
 from pathlib import Path
 
 from . import archive, elf, manifest, recipes, relocate, scan, stage
@@ -12,6 +15,14 @@ SYMBOL_PATTERNS = {"windows-x86_64": ["**/*.pdb"], "linux-x86_64": ["**/*.debug"
 
 class PackagingError(RuntimeError):
     pass
+
+
+def remove_tree(path: Path) -> None:
+    """rmtree that also removes read-only files (copies of read-only sources, which Windows refuses to delete)."""
+    def make_writable(function, name, *_):
+        os.chmod(name, stat.S_IWRITE)
+        function(name)
+    shutil.rmtree(path, **{("onexc" if sys.version_info >= (3, 12) else "onerror"): make_writable})
 
 
 def package_group(pins: dict, platform: str, group: str, components: list[Path], root: Path, work_dirs: list[Path],
@@ -25,7 +36,7 @@ def package_group(pins: dict, platform: str, group: str, components: list[Path],
     out_dir = Path(out_dir)
     staging = out_dir / f".stage-{platform}-{group}"
     if staging.exists():
-        shutil.rmtree(staging)
+        remove_tree(staging)
     files = stage.merge_components(components, staging, exclude=spec.get("exclude"))
     token = pins["prefix_token"]
     prefixes = [*components, *[c for c in recipes.stack_components(platform, root) if c not in components]]
@@ -92,5 +103,5 @@ def package_group(pins: dict, platform: str, group: str, components: list[Path],
     (out_dir / platform / f"{group}.asset.json").parent.mkdir(parents=True, exist_ok=True)
     manifest.dump({"group": group, "platform": platform, "record": record, "files": binaries},
                   out_dir / platform / f"{group}.asset.json")
-    shutil.rmtree(staging)
+    remove_tree(staging)
     return record

@@ -87,6 +87,17 @@ class GroupTest(unittest.TestCase):
             self.assertNotIn("lib/python3.12/site-packages/PySide6/QtCore.so", names)
             self.assertIn("share/prism-rt-deps/usd-py312.json", names)
 
+    def test_remove_tree_removes_read_only_files(self):
+        import os, stat
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            (tree / "sub").mkdir(parents=True)
+            locked = tree / "sub" / "locked.h"
+            locked.write_text("x")
+            os.chmod(locked, stat.S_IREAD)
+            group.remove_tree(tree)
+            self.assertFalse(tree.exists())
+
     def test_forbidden_file_stops_packaging(self):
         pins = pinlib.load_pins()
         with tempfile.TemporaryDirectory() as tmp:
