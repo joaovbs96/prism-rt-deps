@@ -66,9 +66,10 @@ without hashes (an archive cannot hold its own).
 | libpng, libtiff, libwebp | their own permissive licences | libwebp `PATENTS` shipped |
 | DXC | NCSA and Apache-2.0 with LLVM exception | |
 | CPython | PSF | |
+| USD file format plugins (glTF, OBJ) | Apache-2.0 | linked in: tinygltf, fmt, nlohmann/json (MIT), fast_float (Apache-2.0 or MIT); licences in `share/licenses/usd-fileformats-*` |
 
-Not shipped: Boost headers, ISPC and the clang used to build the MDL SDK (build tools, mirrored in
-`build-inputs-<platform>`), PySide6 and Qt, PyOpenGL and NumPy (in the build's Python, left out of
+Not shipped: Boost headers, ISPC and the clang used to build the MDL SDK, CPM.cmake and googletest
+(the file format plugins' build and tests) (build tools, mirrored in `build-inputs-<platform>`), PySide6 and Qt, PyOpenGL and NumPy (in the build's Python, left out of
 the usd-py312 archive: consumers install them from PyPI, and pytest for PrismRT's Python tests),
 CUDA/OptiX, the Vulkan SDK, Apple's Metal shader converter. Not built: GIF, JPEG 2000 (OpenJPEG),
 LibRaw, libheif, FFmpeg, and libktx's ETC unpacker (`KTX_FEATURE_ETC_UNPACK=OFF`). The packager

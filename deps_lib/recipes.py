@@ -18,6 +18,8 @@ import glob as globmod
 import re
 from pathlib import Path
 
+from .pins import cpm_package_name
+
 PS = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
 
 RECIPES: dict[str, dict[str, dict]] = {
@@ -60,6 +62,7 @@ RECIPES: dict[str, dict[str, dict]] = {
             "steps": [["bash", "{scripts}/build_dxc_linux.sh", "{work}/dxc", "{root}", "{jobs}", "2"]],
             "components": ["dxc-vulkansdk-*"],
         },
+        "usd-fileformats": {"todo": "no Linux script for the file format plugins yet"},
     },
     "macos-arm64": {
         "base": {
@@ -96,6 +99,14 @@ RECIPES: dict[str, dict[str, dict]] = {
             "steps": [["bash", "{scripts}/build_spirv_cross_macos.sh", "{work}/spirv-cross", "{root}", "{jobs}"]],
             "components": ["spirv-cross-*"],
         },
+        "usd-fileformats": {
+            "steps": [
+                ["bash", "{scripts}/build_usd_fileformats_macos.sh", "--work-dir", "{work}/fileformats", "--root", "{root}",
+                 "--usd-stack", "{root}/usd-stack", "--image-deps-root", "{glob:image-deps-*}",
+                 "--tbb-root", "{glob:onetbb-*}", "--python-root", "{glob:python-*}", "--jobs", "{jobs}"],
+            ],
+            "components": ["usd-fileformats-*"],
+        },
     },
     "windows-x86_64": {
         "base": {
@@ -120,6 +131,7 @@ RECIPES: dict[str, dict[str, dict]] = {
             "components": ["mdl"],
         },
         "tools": {"steps": [], "components": []},
+        "usd-fileformats": {"todo": "no Windows script for the file format plugins yet"},
     },
 }
 
@@ -153,6 +165,11 @@ def group_packages(pins: dict, platform: str, group: str) -> list[dict]:
         return out
     if group == "mdl":
         return [{"name": "mdl-sdk", "version": pins["mdl_sdk"]["version"]}]
+    if group == "usd-fileformats":
+        fileformats = pins["usd_fileformats"]
+        return [{"name": "usd-fileformats", "version": fileformats["version"]}] + \
+            [{"name": cpm_package_name(p), "version": p["version"]}
+             for p in fileformats["cpm"]["packages"] if not p.get("tests_only")]
     if group == "tools":
         if platform.startswith("linux"):
             return [{"name": "dxc", "version": pins["dxc"]["commit"][:12]}]
@@ -245,6 +262,7 @@ PIN_SECTIONS = {
     "usd-nopy": ["openusd", "materialx", "opensubdiv"],
     "mdl": ["mdl_sdk"],
     "tools": ["dxc", "spirv_cross"],
+    "usd-fileformats": ["usd_fileformats"],
 }
 
 
