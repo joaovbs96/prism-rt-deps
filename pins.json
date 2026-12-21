@@ -21,8 +21,7 @@
       "platform_tag": "manylinux_2_28",
       "symbols": "debuglink",
       "unavailable_groups": [
-        "usd-fileformats",
-        "openvdb"
+        "usd-fileformats"
       ]
     },
     "macos-arm64": {
@@ -305,7 +304,7 @@
     "source_sha512": "0c1fe48e73060df131658b18558e748ab5a64acdc0461f60b8d2af7c9b6043e2780abfd9ad844517149576b37a7ad7022b7aa1bc82fbcdcab7fee933e4f7940d"
   },
   "openvdb": {
-    "_comment": "Stock AcademySoftwareFoundation OpenVDB: the shared core library and the NanoVDB headers, built from the source archive of tag (source_sha512, commit the tag's) by scripts/macos/build_openvdb_macos.sh against base's oneTBB, zlib and Zstd. It compiles its own reduced Blosc and LZ4 and its own half type, so it needs no Blosc or Imath.",
+    "_comment": "Stock AcademySoftwareFoundation OpenVDB: the shared core library and the NanoVDB headers, built from the source archive of tag (source_sha512, commit the tag's) by scripts/macos/build_openvdb_macos.sh and scripts/linux/build_openvdb_linux.sh against base's oneTBB, zlib and Zstd. It compiles its own reduced Blosc and LZ4 and its own half type, so it needs no Blosc or Imath.",
     "version": "14.0.0",
     "tag": "v14.0.0",
     "repository": "AcademySoftwareFoundation/openvdb",

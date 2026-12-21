@@ -63,7 +63,13 @@ RECIPES: dict[str, dict[str, dict]] = {
             "components": ["dxc-vulkansdk-*"],
         },
         "usd-fileformats": {"todo": "no Linux script for the file format plugins yet"},
-        "openvdb": {"todo": "no Linux script for OpenVDB yet"},
+        "openvdb": {
+            "steps": [
+                ["bash", "{scripts}/build_openvdb_linux.sh", "--work-dir", "{work}/openvdb", "--root", "{root}",
+                 "--tbb-root", "{glob:onetbb-*}", "--image-deps-root", "{glob:image-deps-*}", "--jobs", "{jobs}"],
+            ],
+            "components": ["openvdb-*"],
+        },
     },
     "macos-arm64": {
         "base": {
