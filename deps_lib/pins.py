@@ -37,6 +37,7 @@ def validate_pins(pins: dict) -> list[str]:
         ("oidn.ispc_macos_sha256", "sha256", "oidn", "ispc_macos_sha256"),
         ("oidn.ispc_linux_sha256", "sha256", "oidn", "ispc_linux_sha256"),
         ("spirv_cross.source_sha512", "sha512", "spirv_cross", "source_sha512"),
+        ("openvdb.source_sha512", "sha512", "openvdb", "source_sha512"),
         ("openusd.source_sha512", "sha512", "openusd", "source_sha512"),
         ("opensubdiv.source_sha512", "sha512", "opensubdiv", "source_sha512"),
         ("materialx.source_sha512", "sha512", "materialx", "source_sha512"),
@@ -53,7 +54,7 @@ def validate_pins(pins: dict) -> list[str]:
             errors.append(f"mdl_sdk.boost.{key} is not 128 hex digits")
     if not _hex_ok(pins.get("mdl_sdk", {}).get("clang_macos", {}).get("sha256", ""), "sha256"):
         errors.append("mdl_sdk.clang_macos.sha256 is not 64 hex digits")
-    for key in ("openusd", "opensubdiv", "materialx", "mdl_sdk", "dxc", "usd_fileformats"):
+    for key in ("openusd", "opensubdiv", "materialx", "mdl_sdk", "dxc", "usd_fileformats", "openvdb"):
         if not re.fullmatch(r"[0-9a-f]{40}", pins.get(key, {}).get("commit", "")):
             errors.append(f"{key}.commit is not a 40 digit commit")
     fileformats = pins.get("usd_fileformats", {})
@@ -234,6 +235,8 @@ def iter_sources(pins: dict) -> list[dict]:
     add("cpython-macos", mc["cpython"],
         f"https://github.com/astral-sh/python-build-standalone/releases/download/{mc['release']}/{mc['archive']}".replace("+", "%2B"),
         "sha256", mc["sha256"], "build-input", ["macos-arm64"])
+    o = pins["openvdb"]
+    add("openvdb", o["version"], _github(o["repository"], o["tag"]), "sha512", o["source_sha512"])
     f = pins["usd_fileformats"]
     add("usd-fileformats", f["version"], _github(f["repository"], f["commit"]), "sha512", f["source_sha512"])
     # The packages CPM adds; CPM.cmake and the test framework are build inputs, the rest is linked in.

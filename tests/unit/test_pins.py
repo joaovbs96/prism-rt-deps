@@ -46,6 +46,11 @@ class PinsTest(unittest.TestCase):
         googletest = next(s for s in pinlib.iter_sources(self.pins) if s["name"] == "usd-fileformats-googletest")
         self.assertEqual(googletest["kind"], "build-input")
 
+    def test_openvdb_source_is_the_tag_archive(self):
+        openvdb = next(s for s in pinlib.iter_sources(self.pins) if s["name"] == "openvdb")
+        self.assertEqual(openvdb["url"], "https://github.com/AcademySoftwareFoundation/openvdb/archive/v14.0.0.tar.gz")
+        self.assertEqual(openvdb["kind"], "source")
+
     def test_release_title_names_headline_versions(self):
         self.assertEqual(pinlib.release_title(self.pins),
                          "stack-2: OpenUSD 26.11.1, MaterialX 1.39.6, MDL SDK 2026.0.2, OpenImageIO 3.1.14.0, OpenColorIO 2.6.0")

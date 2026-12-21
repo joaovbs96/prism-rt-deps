@@ -63,6 +63,7 @@ RECIPES: dict[str, dict[str, dict]] = {
             "components": ["dxc-vulkansdk-*"],
         },
         "usd-fileformats": {"todo": "no Linux script for the file format plugins yet"},
+        "openvdb": {"todo": "no Linux script for OpenVDB yet"},
     },
     "macos-arm64": {
         "base": {
@@ -107,6 +108,13 @@ RECIPES: dict[str, dict[str, dict]] = {
             ],
             "components": ["usd-fileformats-*"],
         },
+        "openvdb": {
+            "steps": [
+                ["bash", "{scripts}/build_openvdb_macos.sh", "--work-dir", "{work}/openvdb", "--root", "{root}",
+                 "--tbb-root", "{glob:onetbb-*}", "--image-deps-root", "{glob:image-deps-*}", "--jobs", "{jobs}"],
+            ],
+            "components": ["openvdb-*"],
+        },
     },
     "windows-x86_64": {
         "base": {
@@ -132,6 +140,7 @@ RECIPES: dict[str, dict[str, dict]] = {
         },
         "tools": {"steps": [], "components": []},
         "usd-fileformats": {"todo": "no Windows script for the file format plugins yet"},
+        "openvdb": {"todo": "no Windows script for OpenVDB yet"},
     },
 }
 
@@ -170,6 +179,8 @@ def group_packages(pins: dict, platform: str, group: str) -> list[dict]:
         return [{"name": "usd-fileformats", "version": fileformats["version"]}] + \
             [{"name": cpm_package_name(p), "version": p["version"]}
              for p in fileformats["cpm"]["packages"] if not p.get("tests_only")]
+    if group == "openvdb":
+        return [{"name": "openvdb", "version": pins["openvdb"]["version"]}]
     if group == "tools":
         if platform.startswith("linux"):
             return [{"name": "dxc", "version": pins["dxc"]["commit"][:12]}]
@@ -263,6 +274,7 @@ PIN_SECTIONS = {
     "mdl": ["mdl_sdk"],
     "tools": ["dxc", "spirv_cross"],
     "usd-fileformats": ["usd_fileformats"],
+    "openvdb": ["openvdb"],
 }
 
 

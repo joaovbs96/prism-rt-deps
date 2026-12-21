@@ -66,6 +66,7 @@ without hashes (an archive cannot hold its own).
 | libpng, libtiff, libwebp | their own permissive licences | libwebp `PATENTS` shipped |
 | DXC | NCSA and Apache-2.0 with LLVM exception | |
 | CPython | PSF | |
+| OpenVDB, NanoVDB | Apache-2.0 | compiled in: Blosc (BSD-3-Clause), FastLZ (MIT), LZ4 (BSD-2-Clause), Imath's half (BSD-3-Clause); licences in `share/licenses/openvdb` |
 | USD file format plugins (glTF, OBJ) | Apache-2.0 | linked in: tinygltf, fmt, nlohmann/json (MIT), fast_float (Apache-2.0 or MIT); licences in `share/licenses/usd-fileformats-*` |
 
 Not shipped: Boost headers, ISPC and the clang used to build the MDL SDK, CPM.cmake and googletest
