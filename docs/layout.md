@@ -34,6 +34,9 @@ component prefix under the build root (some upstream projects write their instal
 directories there whatever `CMAKE_INSTALL_RPATH` says) become the same folder relative to `$ORIGIN`
 in the merged prefix (`deps_lib/elf.py`, with patchelf). The build root itself is left as built.
 
+OpenUSD's `usdMtlx` library holds the MaterialX library folder of the build. A program that reads
+MaterialX through OpenUSD sets `PXR_MTLX_STDLIB_SEARCH_PATHS` to `<prefix>/libraries`.
+
 `package.py verify` reads the `DT_NEEDED` entries of every Linux ELF file in the archives and fails
 the release when a profile's files need a library that neither the profile's prefix nor the system
 provides. The system set is glibc, the GCC runtime (`libstdc++`, `libgcc_s`) and the OpenGL/X11
