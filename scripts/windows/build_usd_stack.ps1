@@ -12,6 +12,10 @@
   small enough to cache. The tags and pip versions come from pins.json;
   -UsdOnly rebuilds OpenUSD alone against existing OpenSubdiv and MaterialX
   prefixes. OpenUSD is built unmodified.
+
+  -NoGpu -NoPython build the usd-nopy group's OpenUSD, as scripts/linux/build_usd_linux.sh
+  --no-gpu --no-python: no Storm, GL, hgi, usdview, OpenColorIO plugin or Python bindings, so no
+  library links a version-specific Python.
 #>
 param(
     [string] $Prefix = "",
@@ -27,6 +31,9 @@ param(
     # The Python install to build OpenUSD against (default: python on PATH, which must be
     # pins.json's version). Any version is accepted when given.
     [string] $PythonRoot = "",
+    # A folder of the pinned pip modules (pip install --target), used instead of the
+    # interpreter's own site-packages, so an interpreter that is shipped stays clean.
+    [string] $PythonModules = "",
     # Parallel build jobs; 0 lets MSBuild use every core.
     [int] $Jobs = 0,
     # Use the already-installed pip modules instead of installing the pinned
@@ -35,7 +42,12 @@ param(
     [switch] $KeepPdb,
     # Build OpenUSD only; OpenSubdiv and MaterialX must already be installed in
     # their prefixes.
-    [switch] $UsdOnly
+    [switch] $UsdOnly,
+    # No Storm, GL, hgi, usdview, OpenColorIO plugin, execution system or command-line tools:
+    # the imaging libraries (hd, hio, usdImaging, hdMtlx) only.
+    [switch] $NoGpu,
+    # No Python bindings (and no usdview): the libraries link no Python.
+    [switch] $NoPython
 )
 $ErrorActionPreference = "Stop"
 Import-Module (Join-Path $PSScriptRoot "deps.psm1") -Force
@@ -78,7 +90,9 @@ Set-PrismBuildPathTrim -WorkDir $SourceDir
 foreach ($headerRoot in @($TbbRoot, $OcioRoot)) {
     $env:CL = ("/d1trimfile:{0}\ {1}" -f [IO.Path]::GetFullPath($headerRoot).TrimEnd('\'), $env:CL).Trim()
 }
-if ($PythonRoot) {
+if ($NoPython) {
+    $python = ""; $pyVersion = "none"
+} elseif ($PythonRoot) {
     # An explicit interpreter may be another version than pins.json's; its
     # modules (usdview's PySide6 and PyOpenGL) must be installed in it.
     $pythonRoot = [IO.Path]::GetFullPath($PythonRoot)
@@ -88,8 +102,14 @@ if ($PythonRoot) {
     $python = (Get-Command python).Source
     $pythonRoot = Split-Path -Parent $python
 }
-$pyVersion = (& $python -c "import sys; print('%d.%d' % sys.version_info[:2])").Trim()
-if (-not $PythonRoot -and $pyVersion -ne $deps.python.version) {
+if ($PythonModules) {
+    $modules = [IO.Path]::GetFullPath($PythonModules)
+    $env:PYTHONPATH = $modules
+    $env:PYTHONDONTWRITEBYTECODE = "1"
+    $env:PATH = "$(Join-Path $modules 'bin');$env:PATH" # pyside6-uic
+}
+if ($python) { $pyVersion = (& $python -c "import sys; print('%d.%d' % sys.version_info[:2])").Trim() }
+if ($python -and -not $PythonRoot -and $pyVersion -ne $deps.python.version) {
     throw "Python $($deps.python.version) expected (pins.json), found $pyVersion at $python (or pass -PythonRoot)"
 }
 $tbbDir = Fwd (Join-Path $TbbRoot "lib\cmake\tbb")
@@ -124,15 +144,18 @@ Write-Host "OpenUSD $UsdTag -> $usdPrefix"
 Write-Host "oneTBB $TbbRoot, Python $pyVersion $python"
 Write-Host "OpenColorIO $ocioVersion $OcioRoot"
 
-# usdview is only built when its Python modules are importable.
-if (-not $SkipPipInstall) {
+# usdview is only built when its Python modules are importable; it needs Storm and the bindings.
+$usdview = -not ($NoGpu -or $NoPython)
+if ($usdview -and -not ($SkipPipInstall -or $PythonModules)) {
     $requirements = Get-PrismPipRequirements
     Run "pip modules for the usdview build" {
         python -m pip install --disable-pip-version-check @requirements
     }
 }
-Run "check the usdview Python modules" {
-    python -c "import PySide6, OpenGL; print('PySide6', PySide6.__version__, 'PyOpenGL', OpenGL.__version__)"
+if ($usdview) {
+    Run "check the usdview Python modules" {
+        python -c "import PySide6, OpenGL; print('PySide6', PySide6.__version__, 'PyOpenGL', OpenGL.__version__)"
+    }
 }
 
 if (-not $UsdOnly) {
@@ -153,7 +176,7 @@ Run "configure MaterialX" {
     cmake -S $mtlxSrc -B "$mtlxSrc\build" @generator "-DCMAKE_INSTALL_PREFIX=$(Fwd $mtlxPrefix)" `
         -DMATERIALX_BUILD_SHARED_LIBS=ON -DMATERIALX_BUILD_GEN_MDL=ON -DMATERIALX_BUILD_GEN_GLSL=ON -DMATERIALX_BUILD_GEN_OSL=ON `
         -DMATERIALX_BUILD_GEN_ESSL=ON -DMATERIALX_BUILD_GEN_MSL=ON -DMATERIALX_BUILD_PYTHON=OFF `
-        -DMATERIALX_BUILD_VIEWER=OFF -DMATERIALX_BUILD_GRAPH_EDITOR=OFF -DMATERIALX_BUILD_RENDER=ON `
+        -DMATERIALX_BUILD_VIEWER=OFF -DMATERIALX_BUILD_GRAPH_EDITOR=OFF "-DMATERIALX_BUILD_RENDER=$(if ($NoGpu) { 'OFF' } else { 'ON' })" `
         -DMATERIALX_BUILD_TESTS=OFF -DMATERIALX_INSTALL_PYTHON=OFF -DMATERIALX_BUILD_DOCS=OFF
 }
 Run "build MaterialX" { cmake --build "$mtlxSrc\build" --target install --config $Configuration @parallel }
@@ -177,28 +200,42 @@ Get-ChildItem -LiteralPath $mtlxPrefix -File | Remove-Item -Force
 # usdrecord); OpenUSD finds it as a CMake package, -OcioRoot's through OpenColorIO_DIR.
 $usdSrc = Join-Path $SourceDir "OpenUSD"
 Clone "https://github.com/PixarAnimationStudios/OpenUSD" $UsdTag $usdSrc
+$gpu = if ($NoGpu) { "OFF" } else { "ON" }
+$pythonOptions = @(if ($NoPython) { "-DPXR_ENABLE_PYTHON_SUPPORT=OFF" } else {
+    "-DPXR_ENABLE_PYTHON_SUPPORT=ON", "-DPython3_EXECUTABLE=$(Fwd $python)", "-DPython3_ROOT_DIR=$(Fwd $pythonRoot)",
+    "-DPXR_PYTHON_INSTALL_DIR=lib/python" })
 Run "configure OpenUSD" {
-    cmake -S $usdSrc -B "$usdSrc\build" @generator "-DCMAKE_INSTALL_PREFIX=$(Fwd $usdPrefix)" `
-        "-DPython3_EXECUTABLE=$(Fwd $python)" "-DPython3_ROOT_DIR=$(Fwd $pythonRoot)" `
+    cmake -S $usdSrc -B "$usdSrc\build" @generator "-DCMAKE_INSTALL_PREFIX=$(Fwd $usdPrefix)" @pythonOptions `
         "-DTBB_DIR=$tbbDir" -DPXR_FIND_TBB_IN_CONFIG=ON `
-        -DPXR_PYTHON_INSTALL_DIR=lib/python `
         "-DOpenSubdiv_DIR=$(Fwd $osdPrefix)/lib/cmake/OpenSubdiv" `
         "-DOPENSUBDIV_INCLUDE_DIR=$(Fwd $osdPrefix)/include/opensubdiv" `
         "-DMaterialX_DIR=$(Fwd $mtlxPrefix)/lib/cmake/MaterialX" `
         -DPXR_BUILD_TESTS=OFF -DPXR_BUILD_EXAMPLES=OFF -DPXR_BUILD_TUTORIALS=OFF `
         -DPXR_BUILD_DOCUMENTATION=OFF -DPXR_BUILD_HTML_DOCUMENTATION=OFF `
-        -DPXR_BUILD_IMAGING=ON -DPXR_BUILD_USD_IMAGING=ON -DPXR_BUILD_USDVIEW=ON `
-        -DPXR_BUILD_GPU_SUPPORT=ON -DPXR_ENABLE_PYTHON_SUPPORT=ON `
-        -DPXR_ENABLE_MATERIALX_SUPPORT=ON -DPXR_BUILD_USD_TOOLS=ON `
-        -DPXR_BUILD_OPENCOLORIO_PLUGIN=ON `
+        -DPXR_BUILD_IMAGING=ON -DPXR_BUILD_USD_IMAGING=ON "-DPXR_BUILD_USDVIEW=$(if ($usdview) { 'ON' } else { 'OFF' })" `
+        "-DPXR_BUILD_GPU_SUPPORT=$gpu" "-DPXR_ENABLE_GL_SUPPORT=$gpu" `
+        -DPXR_ENABLE_MATERIALX_SUPPORT=ON "-DPXR_BUILD_USD_TOOLS=$gpu" "-DPXR_BUILD_EXEC=$gpu" `
+        "-DPXR_BUILD_OPENCOLORIO_PLUGIN=$gpu" `
         "-DOpenColorIO_DIR=$(Fwd $OcioRoot)/lib/cmake/OpenColorIO"
+}
+# usdzip (not built with -NoGpu) includes a header that usdUtilsValidators copies into the build
+# tree, without depending on it: that target first, or a parallel build may miss the header.
+if (-not $NoGpu) {
+    Run "build usdUtilsValidators" { cmake --build "$usdSrc\build" --target usdUtilsValidators --config $Configuration @parallel }
 }
 Run "build OpenUSD" { cmake --build "$usdSrc\build" --target install --config $Configuration @parallel }
 
 $ocioDll = "OpenColorIO_{0}_{1}.dll" -f $ocioVersion.Split('.')[0], $ocioVersion.Split('.')[1]
-$hdx = [IO.File]::ReadAllBytes((Join-Path $usdPrefix "lib\usd_hdx.dll"))
-if (-not [Text.Encoding]::ASCII.GetString($hdx).Contains($ocioDll)) {
-    throw "usd_hdx.dll does not import ${ocioDll}: OpenUSD was built without OpenColorIO"
+if (-not $NoGpu) {
+    $hdx = [IO.File]::ReadAllBytes((Join-Path $usdPrefix "lib\usd_hdx.dll"))
+    if (-not [Text.Encoding]::ASCII.GetString($hdx).Contains($ocioDll)) {
+        throw "usd_hdx.dll does not import ${ocioDll}: OpenUSD was built without OpenColorIO"
+    }
+}
+if ($NoPython) {
+    $linked = Get-ChildItem $usdPrefix -Recurse -File -Include *.dll, *.exe |
+        Where-Object { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName)) -match 'python3\d+\.dll' }
+    if ($linked) { throw "OpenUSD built without Python links Python: $($linked.Name -join ', ')" }
 }
 if (Get-ChildItem $usdPrefix -Recurse -Filter "OpenColorIO*.dll" -File) {
     throw "The OpenUSD install contains an OpenColorIO DLL; PrismRT's one (the image libraries') must be the only one."
@@ -206,7 +243,9 @@ if (Get-ChildItem $usdPrefix -Recurse -Filter "OpenColorIO*.dll" -File) {
 
 # The package script needs the usdview entry point, which the install only
 # provides as an extensionless wrapper.
-Copy-Item (Join-Path $usdSrc "pxr\usdImaging\bin\usdview\usdview.py") (Join-Path $usdPrefix "lib\python\usdview.py")
+if ($usdview) {
+    Copy-Item (Join-Path $usdSrc "pxr\usdImaging\bin\usdview\usdview.py") (Join-Path $usdPrefix "lib\python\usdview.py")
+}
 $usdLicences = Join-Path $usdPrefix "share\licenses\openusd"
 New-Item -ItemType Directory -Force -Path $usdLicences | Out-Null
 Copy-Item (Join-Path $usdSrc "LICENSE.txt"), (Join-Path $usdSrc "NOTICE.txt") -Destination $usdLicences
@@ -214,7 +253,7 @@ Copy-Item (Join-Path $usdSrc "LICENSE.txt"), (Join-Path $usdSrc "NOTICE.txt") -D
 if (Test-Path -LiteralPath (Join-Path $usdPrefix "include\tbb")) {
     throw "The OpenUSD install contains legacy TBB headers; it was built against the wrong TBB."
 }
-if (-not (Test-Path -LiteralPath (Join-Path $usdPrefix "lib\python\pxr\Usdviewq"))) {
+if ($usdview -and -not (Test-Path -LiteralPath (Join-Path $usdPrefix "lib\python\pxr\Usdviewq"))) {
     throw "The OpenUSD install has no usdview (pxr.Usdviewq); were PySide6 and PyOpenGL importable?"
 }
 foreach ($dir in @(if ($UsdOnly) { $usdPrefix } else { $osdPrefix; $mtlxPrefix; $usdPrefix })) {
