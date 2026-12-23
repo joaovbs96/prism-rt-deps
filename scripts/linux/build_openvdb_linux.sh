@@ -11,7 +11,7 @@
 # own half type, so it needs no Imath. The library finds oneTBB, zlib and Zstd
 # through its run path $ORIGIN, in the merged prefix's lib folder. The licence
 # and the notices of what it vendors go to share/licenses/openvdb/. A consumer
-# of the installed prefix (scripts/unix/openvdb_check) writes and reads a .vdb
+# of the installed prefix (scripts/openvdb_check) writes and reads a .vdb
 # and samples it through NanoVDB before the prefix is accepted.
 #
 # Afterwards point PrismRT at it: OpenVDB_DIR=<prefix>/lib/cmake/OpenVDB.
@@ -117,7 +117,7 @@ fi
 # A consumer of the installed prefix, through its CMake config.
 check="$work/build/openvdb-check"
 rm -rf "$check"
-cmake -S "$repo/scripts/unix/openvdb_check" -B "$check" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+cmake -S "$repo/scripts/openvdb_check" -B "$check" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     "-DCMAKE_PREFIX_PATH=$prefix;$tbb;$image_root" "-DTBB_ROOT=$tbb" \
     "-DCMAKE_BUILD_RPATH=$prefix/lib;$tbb/lib;$image_root/lib" \
     > "$work/openvdb-check.configure.log" 2>&1 || { tail -40 "$work/openvdb-check.configure.log"; exit 1; }
