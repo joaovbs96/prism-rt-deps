@@ -69,6 +69,21 @@ class StageRelocateTest(unittest.TestCase):
                              ["lib/libmetalirconverter.dylib"])
             self.assertEqual(scan.missing_licences(["share/licenses/zlib/LICENSE"], ["zlib", "fmt"]), ["fmt"])
 
+    def test_every_library_inside_python_needs_its_licence(self):
+        def problems(files: dict[str, str]) -> list[str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                for rel, text in files.items():
+                    write(Path(tmp) / rel, text)
+                return scan.python_licence_problems(tmp, list(files))
+        ctypes = {"lib/python3.12/lib-dynload/_ctypes.cpython-312-darwin.so": "ffi_prep_cif"}
+        cpython = "share/licenses/cpython/LICENSE.libffi.txt"
+        self.assertEqual(problems({**ctypes, cpython: "libffi - Copyright (c) 1996-2019"}), [])
+        self.assertEqual(problems({**ctypes, "share/licenses/libffi/LICENSE": "x"}), [])
+        self.assertEqual(len(problems({**ctypes, cpython: "another text"})), 1)
+        self.assertEqual(len(problems({"python/DLLs/libffi-8.dll": "ffi_prep_cif"})), 1)
+        self.assertEqual(len(problems({"python/DLLs/new.dll": "a library without an entry"})), 1)
+        self.assertEqual(problems({"lib/libother.so": "ffi_prep_cif"}), [])
+
 
 class GroupTest(unittest.TestCase):
     def test_package_group_excludes_and_rewrites(self):

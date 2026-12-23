@@ -132,13 +132,15 @@ RECIPES: dict[str, dict[str, dict]] = {
                 ["bash", "{scripts}/build_usd_stack_macos.sh", "--source-dir", "{work}/usd", "--prefix", "{root}/usd-stack",
                  "--tbb-root", "{glob:onetbb-*}", "--ocio-root", "{glob:image-deps-*}",
                  "--python", "{root}/venv/bin/python", "--jobs", "{jobs}", "--skip-pip-install"],
+                ["bash", "{scripts}/fetch_python_licences_macos.sh", "{root}/cpython-licences"],
             ],
-            "components": ["python-*", "usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
+            "components": ["python-*", "cpython-licences", "usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
             "units": [
                 # the venv is the Python the OpenUSD build runs; it is not shipped
                 {"name": "python", "steps": 3, "outputs": ["python-*", "venv"], "pins": ["python"]},
                 {"name": "usd", "steps": 1, "outputs": ["usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
                  "pins": ["openusd", "materialx", "opensubdiv"], "links": ["python", "base/cpu", "base/image"]},
+                {"name": "python-licences", "steps": 1, "outputs": ["cpython-licences"], "pins": ["python_licences"]},
             ],
         },
         "usd-nopy": {
@@ -227,13 +229,15 @@ RECIPES: dict[str, dict[str, dict]] = {
                 PS + ["{scripts}/build_usd_stack.ps1", "-Prefix", "{root}/usd-stack", "-TbbRoot", "{glob:prebuilt/tbb/oneapi-tbb-*}",
                       "-OcioRoot", "{glob:image-deps-*}", "-PythonRoot", "{glob:python-*/python}",
                       "-PythonModules", "{root}/usdview-modules", "-SourceDir", "{work}/usd", "-Jobs", "{jobs}", "-KeepPdb"],
+                PS + ["{scripts}/fetch_python_licences_windows.ps1", "-Prefix", "{root}/cpython-licences"],
             ],
-            "components": ["python-*", "usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
+            "components": ["python-*", "cpython-licences", "usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
             "units": [
                 # usdview-modules holds the pip modules the OpenUSD build imports; it is not shipped
                 {"name": "python", "steps": 2, "outputs": ["python-*", "usdview-modules"], "pins": ["python"]},
                 {"name": "usd", "steps": 1, "outputs": ["usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
                  "pins": ["openusd", "materialx", "opensubdiv"], "links": ["python", "base/image", "base/cpu"]},
+                {"name": "python-licences", "steps": 1, "outputs": ["cpython-licences"], "pins": ["python_licences"]},
             ],
         },
         "usd-nopy": {

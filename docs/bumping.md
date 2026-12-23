@@ -31,6 +31,8 @@ it. A project that uses the stack then moves its submodule to the tag. Both halv
 3. **Licences**: a new package needs an entry in `pins.json` `licenses`, its licence and notice
    files under `share/licenses/<name>/` in its group, and (for a new library) a line in
    [docs/layout.md](layout.md). Check it is allowed to be redistributed and not on the forbidden list.
+   A new macOS or Windows Python needs `python_licences` from the same tags: its archive has no texts for the
+   libraries inside it. Packaging fails when one is missing.
 4. **Bump `stack`** in `pins.json`. Any change is a new number: a version, a flag, a toolchain, a fix-up.
 5. `python build.py validate-pins` and `python -m unittest discover -s tests/unit` (with
    `PYTHONPATH=.`) must pass. Open a pull request: CI checks the pins, the unit tests and the

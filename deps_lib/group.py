@@ -69,8 +69,9 @@ def package_group(pins: dict, platform: str, group: str, components: list[Path],
         problems += scan.macho_install_name_problems(staging, files)
     packages = recipes.group_packages(pins, platform, group)
     missing = scan.missing_licences(files, [p["name"] for p in packages])
-    if missing:
-        message = "no share/licenses folder for: " + ", ".join(missing)
+    without = ["no share/licenses folder for: " + ", ".join(missing)] if missing else []
+    without += scan.python_licence_problems(staging, files)
+    for message in without:
         if strict_licences:
             problems.append(message)
         else:
