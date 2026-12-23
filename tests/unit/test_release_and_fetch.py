@@ -104,7 +104,7 @@ class ReleaseAndFetchTest(unittest.TestCase):
         self.fetch("usd-plugins", lock=lock, check_git=False)
         doc["manifest_sha256"] = "0" * 64
         lock.write_text(json.dumps(doc))
-        shutil.rmtree(self.tmp / "cache" / "stack-1-linux-x86_64-usd-plugins")
+        shutil.rmtree(self.tmp / "cache" / f"stack-{self.pins['stack']}-linux-x86_64-usd-plugins")
         with self.assertRaises(fetch_deps.FetchError):
             self.fetch("usd-plugins", lock=lock, check_git=False)
 

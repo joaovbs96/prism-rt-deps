@@ -18,6 +18,7 @@ from __future__ import annotations
 import glob as globmod
 from pathlib import Path
 
+from .pins import cpm_package_name
 from .steps import SCRIPT_DIRS  # noqa: F401  (re-exported)
 
 PS = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
@@ -83,6 +84,17 @@ RECIPES: dict[str, dict[str, dict]] = {
                 {"name": "dxc", "steps": 1, "outputs": ["dxc-vulkansdk-*"], "pins": ["dxc"]},
             ],
         },
+        "usd-fileformats": {"todo": "no Linux script for the file format plugins yet"},
+        "openvdb": {
+            "steps": [
+                ["bash", "{scripts}/build_openvdb_linux.sh", "--work-dir", "{work}/openvdb", "--root", "{root}",
+                 "--tbb-root", "{glob:onetbb-*}", "--image-deps-root", "{glob:image-deps-*}", "--jobs", "{jobs}"],
+            ],
+            "components": ["openvdb-*"],
+            "units": [
+                {"name": "openvdb", "steps": 1, "outputs": ["openvdb-*"], "pins": ["openvdb"], "links": ["base/image", "base/cpu"]},
+            ],
+        },
     },
     "macos-arm64": {
         "base": {
@@ -138,6 +150,28 @@ RECIPES: dict[str, dict[str, dict]] = {
                 {"name": "spirv-cross", "steps": 1, "outputs": ["spirv-cross-*"], "pins": ["spirv_cross"]},
             ],
         },
+        "usd-fileformats": {
+            "steps": [
+                ["bash", "{scripts}/build_usd_fileformats_macos.sh", "--work-dir", "{work}/fileformats", "--root", "{root}",
+                 "--usd-stack", "{root}/usd-stack", "--image-deps-root", "{glob:image-deps-*}",
+                 "--tbb-root", "{glob:onetbb-*}", "--python-root", "{glob:python-*}", "--jobs", "{jobs}"],
+            ],
+            "components": ["usd-fileformats-*"],
+            "units": [
+                {"name": "plugins", "steps": 1, "outputs": ["usd-fileformats-*"], "pins": ["usd_fileformats"],
+                 "links": ["usd-py312/python", "usd-py312/usd", "base/image", "base/cpu"]},
+            ],
+        },
+        "openvdb": {
+            "steps": [
+                ["bash", "{scripts}/build_openvdb_macos.sh", "--work-dir", "{work}/openvdb", "--root", "{root}",
+                 "--tbb-root", "{glob:onetbb-*}", "--image-deps-root", "{glob:image-deps-*}", "--jobs", "{jobs}"],
+            ],
+            "components": ["openvdb-*"],
+            "units": [
+                {"name": "openvdb", "steps": 1, "outputs": ["openvdb-*"], "pins": ["openvdb"], "links": ["base/image", "base/cpu"]},
+            ],
+        },
     },
     "windows-x86_64": {
         "base": {
@@ -174,6 +208,8 @@ RECIPES: dict[str, dict[str, dict]] = {
             ],
         },
         "tools": {"steps": [], "components": [], "units": []},
+        "usd-fileformats": {"todo": "no Windows script for the file format plugins yet"},
+        "openvdb": {"todo": "no Windows script for OpenVDB yet"},
     },
 }
 
@@ -207,6 +243,13 @@ def group_packages(pins: dict, platform: str, group: str) -> list[dict]:
         return out
     if group == "mdl":
         return [{"name": "mdl-sdk", "version": pins["mdl_sdk"]["version"]}]
+    if group == "usd-fileformats":
+        fileformats = pins["usd_fileformats"]
+        return [{"name": "usd-fileformats", "version": fileformats["version"]}] + \
+            [{"name": cpm_package_name(p), "version": p["version"]}
+             for p in fileformats["cpm"]["packages"] if not p.get("tests_only")]
+    if group == "openvdb":
+        return [{"name": "openvdb", "version": pins["openvdb"]["version"]}]
     if group == "tools":
         if platform.startswith("linux"):
             return [{"name": "dxc", "version": pins["dxc"]["commit"][:12]}]

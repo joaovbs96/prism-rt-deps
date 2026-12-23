@@ -50,6 +50,8 @@ A consumer asks for a profile; a profile is a list of groups.
 | `usd-nopy` | OpenSubdiv, MaterialX, OpenUSD without Python, GL and usdview (nothing links a versioned Python) |
 | `mdl` | NVIDIA MDL SDK, built without CUDA |
 | `tools` | DXC (Linux), SPIRV-Cross (macOS); empty on Windows |
+| `usd-fileformats` | The glTF and OBJ file format plugins for OpenUSD (links `usd-py312`) |
+| `openvdb` | OpenVDB and the NanoVDB headers (links `base`) |
 
 `usd-py312` and `usd-nopy` use the same file names and exclude each other.
 
@@ -74,7 +76,7 @@ names are `prism-rt-deps-stack-<N>-<platform>-<group>.tar.xz`.
 
 There is no macOS x86_64, Windows ARM64 or Linux aarch64 build. On macOS and Windows the `usd-nopy`
 group has no recipe yet, so the `wheel` and `usd-plugins` profiles are published for Linux only
-(`pins.json` `unavailable_groups`). The Windows MSVC floor is the same toolset or newer because the C++
+(`pins.json` `unavailable_groups`). `usd-fileformats` has a macOS recipe only, `openvdb` macOS and Linux recipes; neither is in a profile yet. The Windows MSVC floor is the same toolset or newer because the C++
 ABI of the DLLs must match. The manifest records the exact compiler,
 SDK, CMake and runner image of every release.
 
