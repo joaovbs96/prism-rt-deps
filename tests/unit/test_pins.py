@@ -17,6 +17,12 @@ class PinsTest(unittest.TestCase):
         bad["image_deps"]["packages"][0]["sha512"] = "abc"
         self.assertTrue(any("zlib" in e and "sha512" in e for e in pinlib.validate_pins(bad)))
 
+    def test_licence_texts_are_of_the_python_that_ships(self):
+        bad = copy.deepcopy(self.pins)
+        bad["python"]["windows_package"].update(release="20990101", cpython="3.12.99")
+        errors = [e for e in pinlib.validate_pins(bad) if e.startswith("python_licences")]
+        self.assertEqual(len(errors), len(self.pins["python_licences"]["files"]))
+
     def test_profile_must_contain_linked_groups_and_no_conflicts(self):
         bad = copy.deepcopy(self.pins)
         bad["profiles"]["wheel"] = ["usd-nopy"]

@@ -86,6 +86,15 @@ def validate_pins(pins: dict) -> list[str]:
     for package in ("macos_package", "windows_package"):
         if not _hex_ok(pins.get("python", {}).get(package, {}).get("sha256", ""), "sha256"):
             errors.append(f"python.{package}.sha256 is not 64 hex digits")
+    for text in pins.get("python_licences", {}).get("files", []):
+        name = text.get("file", "?")
+        if not _hex_ok(text.get("sha256", ""), "sha256"):
+            errors.append(f"python_licences {name}: sha256 is not 64 hex digits")
+        for package in ("macos_package", "windows_package"):
+            spec = pins.get("python", {}).get(package, {})
+            tags = (f"/v{spec.get('cpython')}/", f"/{spec.get('release')}/")
+            if not any(tag in text.get("url", "") for tag in tags):
+                errors.append(f"python_licences {name}: the url names neither tag of python.{package}")
     for wheel in pins.get("python", {}).get("linux_package", {}).get("wheels", []):
         if not _hex_ok(wheel.get("sha256", ""), "sha256"):
             errors.append(f"python wheel {wheel.get('name')}: sha256 is not 64 hex digits")
@@ -245,6 +254,9 @@ def iter_sources(pins: dict) -> list[dict]:
         add(name, c["cpython"],
             f"https://github.com/astral-sh/python-build-standalone/releases/download/{c['release']}/{c['archive']}".replace("+", "%2B"),
             "sha256", c["sha256"], "build-input", [platform])
+    for text in pins["python_licences"]["files"]:
+        add(f"cpython-licences-{text['file']}", pins["python"]["macos_package"]["cpython"], text["url"],
+            "sha256", text["sha256"], "build-input", ["macos-arm64", "windows-x86_64"])
     o = pins["openvdb"]
     add("openvdb", o["version"], _github(o["repository"], o["tag"]), "sha512", o["source_sha512"])
     f = pins["usd_fileformats"]
