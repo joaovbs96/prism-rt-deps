@@ -109,9 +109,10 @@ Copy-Item -LiteralPath (Join-Path $blosc "lz4\LICENSE") -Destination (Join-Path 
 
 $dll = Join-Path $prefix "bin\openvdb.dll"
 if (-not (Test-Path -LiteralPath $dll)) { throw "no $dll" }
-# The process loads one oneTBB, zlib and Zstd: OpenVDB links them and installs none.
+# The process loads one oneTBB and zlib: OpenVDB links them and installs none. Its code calls nothing
+# of Zstd yet, so the linker leaves that import out.
 $imports = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll))
-foreach ($name in @("tbb12.dll", "zstd.dll")) {
+foreach ($name in @("tbb12.dll", "z.dll")) {
     if (-not $imports.Contains($name)) { throw "openvdb.dll does not link $name" }
 }
 $others = @(Get-ChildItem -LiteralPath (Join-Path $prefix "bin") -Filter *.dll | Where-Object { $_.Name -ne "openvdb.dll" })
