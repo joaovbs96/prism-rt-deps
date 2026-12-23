@@ -27,6 +27,7 @@ def build_fake_stack(tmp: Path, pins: dict) -> Path:
         "usd-py312": make_component(root, "openusd-py", {"lib/libusdpy.so": "usd", "lib/python/pxr/__init__.py": "x"}),
         "mdl": make_component(root, "mdl-sdk-1", {"lib/libmdl.so": "mdl"}),
         "tools": make_component(root, "dxc-1", {"bin/dxc": "dxc"}),
+        "openvdb": make_component(root, "openvdb-14.0.0", {"lib/libopenvdb.so": "vdb"}),
     }
     for g, comp in components.items():
         group.package_group(pins, PLATFORM, g, [comp], root, [tmp / "w"], out, 7)
@@ -58,7 +59,10 @@ class ReleaseAndFetchTest(unittest.TestCase):
         self.assertEqual(package_script.main(["verify", "--dir", str(self.release)]), 0)
         sbom = json.loads((self.release / "sbom.spdx.json").read_text())
         self.assertEqual(sbom["spdxVersion"], "SPDX-2.3")
-        self.assertTrue(any(p["name"] == "openusd" for p in sbom["packages"]))
+        names = [p["name"] for p in sbom["packages"]]
+        self.assertIn("openusd", names)
+        self.assertIn("openvdb", names)
+        self.assertNotIn("usd-fileformats", names)  # not one of the release's groups
         # a flipped byte is caught
         asset = next(self.release.glob("*-mdl.tar.xz"))
         asset.write_bytes(asset.read_bytes() + b"x")
@@ -83,7 +87,10 @@ class ReleaseAndFetchTest(unittest.TestCase):
         script = ROOT / "tests" / "consumer" / "check_prefix.py"
         ok = subprocess.run([sys.executable, str(script), str(prefix)], capture_output=True, text=True)
         self.assertEqual(ok.returncode, 0, ok.stderr)
-        write(prefix / "lib" / "cmake" / "bad.cmake", "set(P /__w/x/y)")
+        write(prefix / "lib" / "cmake" / "own.cmake", f"set(P {prefix}/share)")
+        own = subprocess.run([sys.executable, str(script), str(prefix)], capture_output=True, text=True)
+        self.assertEqual(own.returncode, 0, own.stderr)
+        write(prefix / "lib" / "cmake" / "bad.cmake", "set(P /__w/prism-rt-deps/prism-rt-deps/build)")
         bad = subprocess.run([sys.executable, str(script), str(prefix)], capture_output=True, text=True)
         self.assertEqual(bad.returncode, 1)
         self.assertIn("bad.cmake", bad.stderr)
@@ -92,6 +99,12 @@ class ReleaseAndFetchTest(unittest.TestCase):
         prefix = self.fetch("full")
         self.assertTrue((prefix / "lib" / "libusdpy.so").exists())
         self.assertFalse((prefix / "lib" / "libusd.so").exists())
+        self.assertIn(f'PRISM_DEPS_PYTHON_ROOT "{prefix.as_posix()}"', (prefix / "prism-deps.cmake").read_text())
+
+    def test_windows_python_root_is_its_own_folder(self):
+        text = fetch_deps.cmake_cache_file(Path("/p"), ["base", "usd-py312"], {"stack": "stack-2"}, "windows-x86_64")
+        self.assertIn('Python3_ROOT_DIR "/p/python"', text)
+        self.assertIn('/python" CACHE PATH', text)
 
     def test_lock_roundtrip_and_mismatch(self):
         lock = self.tmp / "deps.lock.json"
@@ -101,7 +114,7 @@ class ReleaseAndFetchTest(unittest.TestCase):
         self.fetch("usd-plugins", lock=lock, check_git=False)
         doc["manifest_sha256"] = "0" * 64
         lock.write_text(json.dumps(doc))
-        shutil.rmtree(self.tmp / "cache" / "stack-1-linux-x86_64-usd-plugins")
+        shutil.rmtree(self.tmp / "cache" / f"stack-{self.pins['stack']}-linux-x86_64-usd-plugins")
         with self.assertRaises(fetch_deps.FetchError):
             self.fetch("usd-plugins", lock=lock, check_git=False)
 

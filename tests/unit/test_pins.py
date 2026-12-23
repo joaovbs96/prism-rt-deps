@@ -37,9 +37,23 @@ class PinsTest(unittest.TestCase):
         tiff = next(s for s in sources if s["name"] == "tiff")
         self.assertEqual(tiff["url"], "https://gitlab.com/libtiff/libtiff/-/archive/v4.7.2/libtiff-v4.7.2.tar.gz")
 
+    def test_source_names_are_unique(self):
+        # The package table and the SBOM are keyed by name: the file format plugins' fmt must not
+        # replace the image libraries' fmt.
+        names = [s["name"] for s in pinlib.iter_sources(self.pins)]
+        self.assertEqual(sorted(n for n in set(names) if names.count(n) > 1), [])
+        self.assertIn("usd-fileformats-fmt", names)
+        googletest = next(s for s in pinlib.iter_sources(self.pins) if s["name"] == "usd-fileformats-googletest")
+        self.assertEqual(googletest["kind"], "build-input")
+
+    def test_openvdb_source_is_the_tag_archive(self):
+        openvdb = next(s for s in pinlib.iter_sources(self.pins) if s["name"] == "openvdb")
+        self.assertEqual(openvdb["url"], "https://github.com/AcademySoftwareFoundation/openvdb/archive/v14.0.0.tar.gz")
+        self.assertEqual(openvdb["kind"], "source")
+
     def test_release_title_names_headline_versions(self):
         self.assertEqual(pinlib.release_title(self.pins),
-                         "stack-1: OpenUSD 26.08, MaterialX 1.39.5, MDL SDK 2026.0.2, OpenImageIO 3.1.14.0, OpenColorIO 2.6.0")
+                         "stack-2: OpenUSD 26.11.1, MaterialX 1.39.6, MDL SDK 2026.0.2, OpenVDB 14.0.0, OpenImageIO 3.1.14.0, OpenColorIO 2.6.0")
 
 
 class SchemaFilesTest(unittest.TestCase):

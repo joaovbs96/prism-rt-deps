@@ -224,7 +224,12 @@ def cmake_cache_file(prefix: Path, groups: list[str], manifest: dict, platform: 
     if "usd-py312" in groups or "usd-nopy" in groups:
         lines.append(f'set(PRISM_MATERIALX_LIBRARY_PATH "{p}/libraries" CACHE PATH "")')
     if "usd-py312" in groups:
-        lines.append(f'set(PRISM_DEPS_PYTHON_ROOT "{p}/python" CACHE PATH "")')
+        # Windows: the interpreter and its Lib are in a folder of their own.
+        python = f"{p}/python" if platform.startswith("windows") else p
+        lines.append(f'set(PRISM_DEPS_PYTHON_ROOT "{python}" CACHE PATH "")')
+        if platform.startswith("windows"):
+            # pxrConfig.cmake looks for Python's headers and library alone, which may find an installed one.
+            lines.append(f'set(Python3_ROOT_DIR "{python}" CACHE PATH "")')
     if "tools" in groups and ((existing or prefix) / "bin" / ("dxc.exe" if platform.startswith("windows") else "dxc")).exists():
         lines.append(f'set(PRISM_DXC "{p}/bin/dxc" CACHE FILEPATH "")')
     return "\n".join(lines) + "\n"
@@ -372,16 +377,23 @@ def verify_attestation(path: Path, repository: str, stack: str) -> None:
         raise FetchError(f"attestation of {path.name} does not verify:\n{result.stderr.strip()}")
 
 
-def fetch_run(run_id: str, repo_root: Path, cache: Path) -> tuple[Path, Path]:
-    """Downloads the release candidate artifact of a CI run (needs gh); returns (assets dir, manifest)."""
+def fetch_run(run_id: str, repo_root: Path, cache: Path, platform: str) -> tuple[Path, Path]:
+    """Downloads a CI run's archives for one platform (needs gh) and assembles them as the release job
+    does; returns (assets dir, manifest). The checkout must be the run's: it names the stack."""
     pins = json.loads((repo_root / "pins.json").read_text(encoding="utf-8"))
     gh = shutil.which("gh")
     if not gh:
         raise FetchError("--run needs the gh CLI")
-    target = cache / "runs" / run_id
-    subprocess.run([gh, "run", "download", run_id, "--repo", pins["repository"], "--name", "release-candidate",
-                    "--dir", str(target)], check=True)
-    return target, target / "manifest.json"
+    target = cache / "runs" / f"{run_id}-{platform}"
+    if target.exists():
+        shutil.rmtree(target)
+    commit = subprocess.run([gh, "run", "view", run_id, "--repo", pins["repository"], "--json", "headSha",
+                             "--jq", ".headSha"], check=True, capture_output=True, text=True).stdout.strip()
+    subprocess.run([gh, "run", "download", run_id, "--repo", pins["repository"], "--name", f"platform-{platform}",
+                    "--dir", str(target / "candidate" / platform)], check=True)
+    subprocess.run([sys.executable, str(repo_root / "package.py"), "release", "--in", str(target / "candidate"),
+                    "--out", str(target / "release"), "--commit", commit], check=True)
+    return target / "release", target / "release" / "manifest.json"
 
 
 def main(argv=None) -> int:
@@ -414,7 +426,7 @@ def main(argv=None) -> int:
             return 0
         manifest_path, assets_dir = args.manifest, args.assets_dir
         if args.run:
-            assets_dir, manifest_path = fetch_run(args.run, args.repo_root, cache)
+            assets_dir, manifest_path = fetch_run(args.run, args.repo_root, cache, args.platform or detect_platform())
         prefix = fetch(profile=args.profile, repo_root=args.repo_root, cache_dir=cache, lock=args.lock,
                        update_lock=args.update_lock, manifest_path=manifest_path, assets_dir=assets_dir,
                        base_url=args.base_url, platform=args.platform, verify_attestations=args.verify_attestations,

@@ -87,12 +87,18 @@ cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLI
     -DPXR_BUILD_TESTS=OFF -DPXR_BUILD_EXAMPLES=OFF -DPXR_BUILD_TUTORIALS=OFF -DPXR_BUILD_DOCUMENTATION=OFF \
     -DPXR_BUILD_HTML_DOCUMENTATION=OFF -DPXR_BUILD_IMAGING=ON -DPXR_BUILD_USD_IMAGING=ON "-DPXR_BUILD_USDVIEW=$usdview" \
     "-DPXR_BUILD_GPU_SUPPORT=$gpu" -DPXR_ENABLE_GL_SUPPORT=$gpu -DPXR_ENABLE_MATERIALX_SUPPORT=ON \
-    -DPXR_BUILD_USD_TOOLS=ON "-DPXR_BUILD_OPENCOLORIO_PLUGIN=$gpu" "-DOCIO_LOCATION=$images" \
+    -DPXR_BUILD_USD_TOOLS=ON "-DPXR_BUILD_OPENCOLORIO_PLUGIN=$gpu" \
+    "-DOpenColorIO_DIR=$images/lib/cmake/OpenColorIO" \
     > "$work/openusd.configure.log" 2>&1 || { tail -40 "$work/openusd.configure.log"; exit 1; }
-cmake --build "$src/build" --target install -j "$jobs" > "$work/openusd.build.log" 2>&1 ||
+# usdzip includes a header that usdUtilsValidators copies into the build tree, without
+# depending on it: that target first.
+{ cmake --build "$src/build" --target usdUtilsValidators -j "$jobs" &&
+    cmake --build "$src/build" --target install -j "$jobs"; } > "$work/openusd.build.log" 2>&1 ||
     { grep -E 'error:|FAILED' "$work/openusd.build.log" | head -20; exit 1; }
 [ $usdview = OFF ] || cp "$src/pxr/usdImaging/bin/usdview/usdview.py" "$prefix/lib/python/usdview.py"
 mkdir -p "$prefix/share/licenses/openusd"
 cp "$src/LICENSE.txt" "$src/NOTICE.txt" "$prefix/share/licenses/openusd/"
+# The build image keeps its X11 libraries in /usr/lib64; other distributions do not, so link them by name.
+sed -i 's|/usr/lib64/lib\([A-Za-z0-9]*\)\.so|\1|g' "$prefix/cmake/pxrTargets.cmake"
 [ ! -d "$prefix/include/tbb" ] || { echo "error: legacy TBB headers in the OpenUSD install" >&2; exit 1; }
 echo "built $prefix in $(( $(date +%s) - start )) s"

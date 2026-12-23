@@ -12,6 +12,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest import mock
 
 from _fake import ROOT, make_component, write
 from deps_lib import archive, group, pins as pinlib, recipes, relocate, scan
@@ -156,22 +157,26 @@ class ProfilesTest(StackCase):
             self.assertEqual(sorted(info.get("unavailable_groups", [])), recipes.todo_groups(platform), platform)
 
     def test_profiles_without_a_recipe_are_dropped_with_a_message(self):
+        self.pins["platforms"]["macos-arm64"]["unavailable_groups"] = ["usd-nopy"]
         available, dropped = pinlib.profiles_for(self.pins, "macos-arm64")
         self.assertEqual(sorted(available), ["full"])
         self.assertIn("usd-nopy", dropped["wheel"])
         self.assertEqual(sorted(pinlib.profiles_for(self.pins, "linux-x86_64")[0]), ["full", "usd-plugins", "wheel"])
 
-    def test_macos_release_has_no_wheel_profile(self):
+    def test_release_leaves_out_a_profile_without_a_recipe(self):
+        self.pins["platforms"]["macos-arm64"]["unavailable_groups"] = ["usd-nopy"]
         root = self.tmp / "macroot"
         out = self.tmp / "macout"
         comps = {"base": make_component(root, "onetbb-1", {"lib/libtbb.dylib": "t"}),
                  "usd-py312": make_component(root, "usd-1", {"lib/libusd.dylib": "u"}),
                  "mdl": make_component(root, "mdl-sdk-1", {"lib/libmdl.dylib": "m"}),
-                 "tools": make_component(root, "spirv-cross-1", {"lib/libspirv.a": "s"})}
+                 "tools": make_component(root, "spirv-cross-1", {"lib/libspirv.a": "s"}),
+                 "openvdb": make_component(root, "openvdb-1", {"lib/libopenvdb.dylib": "v"})}
         for g, c in comps.items():
             group.package_group(self.pins, "macos-arm64", g, [c], root, [], out, 0, log=lambda *_: None)
         rel = self.tmp / "macrel"
-        package_script.main(["release", "--in", str(out), "--out", str(rel), "--commit", "c" * 40])
+        with mock.patch.object(pinlib, "load_pins", return_value=self.pins):
+            package_script.main(["release", "--in", str(out), "--out", str(rel), "--commit", "c" * 40])
         manifest = json.loads((rel / "manifest.json").read_text())
         self.assertEqual(list(manifest["platforms"]["macos-arm64"]["profiles"]), ["full"])
         with self.assertRaises(fetch_deps.FetchError):

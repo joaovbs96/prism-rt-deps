@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from _fake import ROOT, make_component, licence_files, write  # noqa: F401
-from deps_lib import archive, elf, group, manifest, pins as pinlib, relocate, scan, stage, recipes
+from deps_lib import archive, elf, group, manifest, pins as pinlib, relocate, scan, stage, recipes, steps
 
 
 class ArchiveTest(unittest.TestCase):
@@ -87,6 +87,29 @@ class GroupTest(unittest.TestCase):
             self.assertNotIn("lib/python3.12/site-packages/PySide6/QtCore.so", names)
             self.assertIn("share/prism-rt-deps/usd-py312.json", names)
 
+    def test_windows_bin_has_the_stacks_onetbb(self):
+        pins = pinlib.load_pins()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            root = tmp / "root"
+            tbb = make_component(root, "tbb", {f"redist/intel64/vc14/{n}.dll": "new" for n in ("tbb12", "tbbmalloc")})
+            embree = make_component(root, "embree", {f"bin/{n}.dll": "old" for n in ("embree4", "tbb12", "tbbmalloc")})
+            record = group.package_group(pins, "windows-x86_64", "base", [tbb, embree], root, [], tmp / "out", 0, log=lambda *_: None)
+            archive.extract_tar_xz(tmp / "out" / "windows-x86_64" / record["file"], tmp / "x")
+            self.assertEqual({n: (tmp / "x" / "bin" / f"{n}.dll").read_text() for n in ("embree4", "tbb12", "tbbmalloc")},
+                             {"embree4": "old", "tbb12": "new", "tbbmalloc": "new"})
+
+    def test_remove_tree_removes_read_only_files(self):
+        import os, stat
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            (tree / "sub").mkdir(parents=True)
+            locked = tree / "sub" / "locked.h"
+            locked.write_text("x")
+            os.chmod(locked, stat.S_IREAD)
+            group.remove_tree(tree)
+            self.assertFalse(tree.exists())
+
     def test_forbidden_file_stops_packaging(self):
         pins = pinlib.load_pins()
         with tempfile.TemporaryDirectory() as tmp:
@@ -119,19 +142,25 @@ class ManifestTest(unittest.TestCase):
             for g in pins["groups"]:
                 recipes.group_packages(pins, platform, g)
 
+    def test_every_platform_ships_cpython(self):
+        pins = pinlib.load_pins()
+        for platform in recipes.RECIPES:
+            names = [p["name"] for p in recipes.group_packages(pins, platform, "usd-py312")]
+            self.assertIn("cpython", names, platform)
+
     def test_placeholder_expansion(self):
         pins = pinlib.load_pins()
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             (tmp / "python-3.12.16" / "bin").mkdir(parents=True)
-            ctx = recipes.make_context(pins, "linux-x86_64", tmp / "w", tmp, 4, ROOT)
-            out = recipes.expand("{glob:python-*}", ctx)
+            ctx = steps.make_context(pins, "linux-x86_64", tmp / "w", tmp, 4, ROOT)
+            out = steps.expand("{glob:python-*}", ctx)
             self.assertTrue(out[0].endswith("python-3.12.16"))
-            self.assertEqual(recipes.expand("oidn-{pin:oidn.version}", ctx), [f"oidn-{pins['oidn']['version']}"])
-            reqs = recipes.expand("{pip_requirements}", ctx)
+            self.assertEqual(steps.expand("oidn-{pin:oidn.version}", ctx), [f"oidn-{pins['oidn']['version']}"])
+            reqs = steps.expand("{pip_requirements}", ctx)
             self.assertIn("PySide6==6.7.2", reqs)
             with self.assertRaises(FileNotFoundError):
-                recipes.expand("{glob:nothing-*}", ctx)
+                steps.expand("{glob:nothing-*}", ctx)
 
 
 class RunPathTest(unittest.TestCase):

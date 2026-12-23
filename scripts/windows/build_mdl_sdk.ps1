@@ -175,6 +175,11 @@ Run "install MDL SDK" { cmake --install $build --config $Configuration }
 foreach ($n in @("LICENSE.md", "LICENSE_IMAGES.md")) {
     Copy-Item -LiteralPath (Join-Path $src $n) -Destination $Prefix -Force
 }
+$mdlLicenses = Join-Path $Prefix "share\licenses\mdl-sdk"
+New-Item -ItemType Directory -Force -Path $mdlLicenses | Out-Null
+foreach ($n in @("LICENSE.md", "LICENSE_IMAGES.md", "LICENSE_THIRD_PARTY.md")) {
+    Copy-Item -LiteralPath (Join-Path $src $n) -Destination $mdlLicenses -Force
+}
 # Boost's headers are compiled into the SDK's libraries.
 $boostLicenses = Join-Path $Prefix "share\licenses\boost"
 New-Item -ItemType Directory -Force -Path $boostLicenses | Out-Null

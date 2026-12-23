@@ -1,7 +1,7 @@
 {
   "_comment": "The single list of dependency versions, source URLs and hashes of the stack. Section names follow what the build scripts under scripts/ read. Edit it as described in docs/bumping.md; build.py validate-pins checks it.",
   "schema": 1,
-  "stack": 1,
+  "stack": 2,
   "repository": "joaovbs96/prism-rt-deps",
   "prefix_token": "@@PRISMRT_DEPS_PREFIX@@",
   "platforms": {
@@ -10,7 +10,7 @@
       "msvc_toolset": "v143",
       "symbols": "pdb",
       "unavailable_groups": [
-        "usd-nopy"
+        "usd-fileformats"
       ]
     },
     "linux-x86_64": {
@@ -25,9 +25,7 @@
       "deployment_target": "14.0",
       "xcode": "26.6",
       "symbols": "dsym",
-      "unavailable_groups": [
-        "usd-nopy"
-      ]
+      "unavailable_groups": []
     },
     "_comment": "unavailable_groups: groups with no build recipe on that platform yet; the profiles that contain them are not published for it."
   },
@@ -50,7 +48,9 @@
         "**/site-packages/shiboken6*/**",
         "**/site-packages/OpenGL*/**",
         "**/site-packages/PyOpenGL*/**",
-        "**/site-packages/numpy*/**"
+        "**/site-packages/numpy*/**",
+        "lib/python/pxr/**/*.pyc",
+        "tests/**"
       ]
     },
     "usd-nopy": {
@@ -73,6 +73,21 @@
       "description": "DXC (Linux), SPIRV-Cross (macOS); empty on Windows",
       "links": [],
       "conflicts": []
+    },
+    "usd-fileformats": {
+      "description": "The glTF and OBJ file format plugins for OpenUSD",
+      "links": [
+        "base",
+        "usd-py312"
+      ],
+      "conflicts": []
+    },
+    "openvdb": {
+      "description": "OpenVDB and the NanoVDB headers",
+      "links": [
+        "base"
+      ],
+      "conflicts": []
     }
   },
   "profiles": {
@@ -80,13 +95,15 @@
       "base",
       "usd-py312",
       "mdl",
-      "tools"
+      "tools",
+      "openvdb"
     ],
     "wheel": [
       "base",
       "usd-nopy",
       "mdl",
-      "tools"
+      "tools",
+      "openvdb"
     ],
     "usd-plugins": [
       "base",
@@ -97,12 +114,13 @@
     "max_asset_bytes": 1992294400
   },
   "forbidden": {
-    "_comment": "Glob patterns (matched against prefix-relative paths, lower case) that must not appear in any group: proprietary or build-only components.",
+    "_comment": "Glob patterns (matched against prefix-relative paths, lower case) that must not appear in any group: proprietary or build-only components, and the MSVC runtime, which the consumer's own must not lose to.",
     "paths": [
       "**/libmetalirconverter*",
       "**/metalirconverter*",
       "**/nvcuda*",
       "**/vulkan-1.dll",
+      "bin/msvcp140*.dll",
       "**/libvulkan.so*",
       "include/boost/**",
       "**/bin/ispc*",
@@ -110,18 +128,18 @@
     ]
   },
   "openusd": {
-    "version": "26.08",
-    "tag": "v26.08",
+    "version": "26.11.1",
+    "tag": "v26.11.1",
     "repository": "PixarAnimationStudios/OpenUSD",
-    "commit": "ee47c679abde5b467a7b6a41f3b2285564a4222e",
-    "source_sha512": "82f7bb4f77b295be79cd36f591f242276d36c0d589b0fca383344c27e70daf7e29151bf587528bb2fc2b2a8b974387a253993ace3caf5f79ae70f9ebbc71cf1a"
+    "commit": "96c1989167d2aaab5bd34627f32a321a6b79866b",
+    "source_sha512": "515911bb5dcd18511115855ba10dc0578cfd2104e124bd838c9cb5727901d1188ed5ee215ac9e5a47cfef62a178aeb6972e6a7e3d15bb9d166454830e8ddcca0"
   },
   "materialx": {
-    "version": "1.39.5",
-    "tag": "v1.39.5",
+    "version": "1.39.6",
+    "tag": "v1.39.6",
     "repository": "AcademySoftwareFoundation/MaterialX",
-    "commit": "7b64921ef1d42f2d57871e9d2c43dc11f041f26b",
-    "source_sha512": "a9af568dd2918a2679de1727295178a3155cb63a1b1a58eec0ff2bf804031e716918c036546916cfdab2ef1fcbe3cc2edc34037a082f7a50f0c6852236b8e449"
+    "commit": "670d0928feb760bdc7c52f86690aa0837afe35cd",
+    "source_sha512": "deeb47454354c683a57ae802937fff8427ac93562e581bcbad5a0cbd7b0e62451ae8314bac6a7a9fdf379a170261b3169659019364030f86d5530e1fef01ac66"
   },
   "opensubdiv": {
     "version": "3.6.1",
@@ -269,6 +287,13 @@
       "archive": "cpython-3.12.16+20261211-aarch64-apple-darwin-install_only.tar.gz",
       "sha256": "d23c2f686408b109ed02e3ad3aa23cbd7dcc2da2cc98b52a7992f1b368a74d97"
     },
+    "windows_package": {
+      "_comment": "The relocatable Python of the Windows usdview stack (scripts/windows/fetch_python_windows.ps1), from the same release as macos_package.",
+      "release": "20261211",
+      "cpython": "3.12.16",
+      "archive": "cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only.tar.gz",
+      "sha256": "f9dad5bbd14035202bf9598e2032ac15d3036b6ab3e1acaaa13d3f9986168b82"
+    },
     "_comment": "Build inputs only: the CPython of the usd-py312 group and the pip modules OpenUSD's usdview needs at build time. The modules are not shipped (group usd-py312 excludes them)."
   },
   "dxc": {
@@ -283,6 +308,76 @@
     "tag": "vulkan-sdk-1.4.321.0",
     "repository": "KhronosGroup/SPIRV-Cross",
     "source_sha512": "0c1fe48e73060df131658b18558e748ab5a64acdc0461f60b8d2af7c9b6043e2780abfd9ad844517149576b37a7ad7022b7aa1bc82fbcdcab7fee933e4f7940d"
+  },
+  "openvdb": {
+    "_comment": "Stock AcademySoftwareFoundation OpenVDB: the shared core library and the NanoVDB headers, built from the source archive of tag (source_sha512, commit the tag's) by scripts/<os>/build_openvdb_<os> against base's oneTBB, zlib and Zstd. It compiles its own reduced Blosc and LZ4 and its own half type, so it needs no Blosc or Imath.",
+    "version": "14.0.0",
+    "tag": "v14.0.0",
+    "repository": "AcademySoftwareFoundation/openvdb",
+    "commit": "ecae2bda85744412b0cd47e1b8e1e4e76beb7b88",
+    "source_sha512": "d237d36f5dd361c2a8e8ce8c12bde9876e7519b1fada87a3c0424a52a1845a4ef0e0175f84e6c51eb8349ac2dc9b42cf870fa430e809572f8811134717ea6829"
+  },
+  "usd_fileformats": {
+    "_comment": "The glTF and OBJ OpenUSD file format plugins of joaovbs96/USD-Fileformat-plugins, a fork of adobe/USD-Fileformat-plugins, built from the GitHub archive of commit (source_sha512) by scripts/macos/build_usd_fileformats_macos.sh and scripts/linux/build_usd_fileformats_linux.sh. version is the fork's version.json.",
+    "version": "2026.12",
+    "repository": "joaovbs96/USD-Fileformat-plugins",
+    "commit": "46df892a7808481e62c0a27107422eba4bd2acac",
+    "source_sha512": "1fa44e173f65918809fa3aa053fc8322c169b96eb80ac21124a33668a6721f2d52167741cac1e5de3912c5b2ef8cd308c6afdcb8bdd2665f31ab445770ef7c0d",
+    "cpm": {
+      "_comment": "What the fork's CMake adds with CPM, fetched and checked here and handed to CPM offline: cpm_cmake is the release file CPM.cmake of tag; each package is the GitHub archive of commit, or the release file of tag when file is set. name is the CPM package name (CPM_<name>_SOURCE). tests_only: built for the fork's tests, not shipped.",
+      "cpm_cmake": {
+        "version": "0.40.2",
+        "repository": "cpm-cmake/CPM.cmake",
+        "tag": "v0.40.2",
+        "commit": "0bc73f41cedb561efe5643826891dcb705c680de",
+        "file": "CPM.cmake",
+        "sha512": "5cb650049473690466c9678ac5f1c42185429c0c12f95e2bab0577c34640fa80c1331b0f46af18ecae258a9eb3c6ed980df4f1cca07650f5ca2a084a88415ffc"
+      },
+      "packages": [
+        {
+          "name": "fmt",
+          "version": "10.1.1",
+          "repository": "fmtlib/fmt",
+          "commit": "f5e54359df4c26b6230fc61d38aa294581393084",
+          "sha512": "0810d7d96d96aea0d02648eb5d201f8bed22d0b0ddc0ed22e7d4f4dd11ea05bf90fc23e067c274f16e1ff566d0326942ccd55696cdab1a4a9ba01e6553280999",
+          "licences": ["LICENSE.rst"]
+        },
+        {
+          "name": "FastFloat",
+          "version": "1.1.2",
+          "repository": "lemire/fast_float",
+          "commit": "8159e8bcf63c1b92f5a51fb550f966e56624b209",
+          "sha512": "a925a47bf124ee6ca4a5f7f36fe765e1a56f6195bb6368b582b52c7fb46ec92149b0b882e37c8d1b48ef6863df16b069579d06cb27612c0b44112308478a7a66",
+          "licences": ["LICENSE-APACHE", "LICENSE-MIT"]
+        },
+        {
+          "name": "nlohmann_json",
+          "version": "3.11.3",
+          "repository": "nlohmann/json",
+          "tag": "v3.11.3",
+          "commit": "9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03",
+          "file": "include.zip",
+          "sha512": "8d923e2586acf736fc1886bf1839ca0126444ec60ce93a4bd18c21eef4475dff6f608203e42bf4968878dc50727a8c20c517dd8c1ac5c6b0bb6a95f2dce5546e",
+          "licences": ["LICENSE.MIT"]
+        },
+        {
+          "name": "TinyGLTF",
+          "version": "2.8.21",
+          "repository": "syoyo/tinygltf",
+          "commit": "d9c2bbe90c6af6fca5e2d3f8f8e0091e0a913e48",
+          "sha512": "2abc33e86ef28bb58f09690e955b0ccc208af513202ace80c995e063b4b61a346f697df1cd33ad99a781a57a8e50c208dbe500bec2ace0b8841c1f897304e5ce",
+          "licences": ["LICENSE"]
+        },
+        {
+          "name": "googletest",
+          "version": "1.17.0",
+          "repository": "google/googletest",
+          "commit": "52eb8108c5bdec04579160ae17225d66034bd723",
+          "sha512": "7382ec9f583939f482d9d684ebccee9e564a2f1b7f1af0fbe654bdd498ba3b3f70d96e94983e7fc1890f936c18a6803599ba629ed3518345730dabc2cd73f9a8",
+          "tests_only": true
+        }
+      ]
+    }
   },
   "image_deps": {
     "_comment": "OpenImageIO, OpenColorIO, libktx and the image libraries they read, built from stock upstream sources without patches (scripts/linux/build_image_deps_linux.sh, scripts/macos/build_image_deps_macos.sh, scripts/windows/build_image_deps_windows.ps1), in build order. Each source is the archive of ref in repository on GitHub (or host); sha512 is that archive's. subdir: the source directory inside the archive. Builds find the prefix through CMAKE_PREFIX_PATH.",
@@ -459,6 +554,12 @@
     "libffi": "MIT",
     "bzip2": "bzip2-1.0.6",
     "xz": "0BSD",
-    "libuuid": "BSD-3-Clause"
+    "libuuid": "BSD-3-Clause",
+    "usd-fileformats": "Apache-2.0",
+    "usd-fileformats-fmt": "MIT",
+    "usd-fileformats-fastfloat": "Apache-2.0 OR MIT",
+    "usd-fileformats-nlohmann-json": "MIT",
+    "usd-fileformats-tinygltf": "MIT",
+    "openvdb": "Apache-2.0 AND BSD-3-Clause AND MIT AND BSD-2-Clause"
   }
 }

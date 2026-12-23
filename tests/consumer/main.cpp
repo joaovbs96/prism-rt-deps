@@ -13,6 +13,10 @@
 #include <pxr/imaging/hdx/tokens.h>
 #include <pxr/usdImaging/usdImagingGL/engine.h>
 #endif
+#ifdef CONSUMER_OPENVDB
+#include <nanovdb/tools/CreateNanoGrid.h>
+#include <openvdb/openvdb.h>
+#endif
 
 #include <atomic>
 #include <cstdio>
@@ -50,6 +54,13 @@ int main() {
 #ifdef CONSUMER_USD_IMAGING
     if (pxr::HdxPrimitiveTokens->colorCorrectionTask.IsEmpty()) { std::puts("hdx: no tokens"); ++failures; }
     if (pxr::UsdImagingGLEngine::GetRendererPlugins().empty()) { std::puts("usdImagingGL: no renderer plugins"); ++failures; }
+#endif
+#ifdef CONSUMER_OPENVDB
+    openvdb::initialize();
+    auto grid = openvdb::FloatGrid::create(0.0f);
+    grid->getAccessor().setValue(openvdb::Coord(1, 2, 3), 4.0f);
+    auto nano = nanovdb::tools::createNanoGrid(*grid);
+    if (nano.grid<float>()->getAccessor().getValue(nanovdb::Coord(1, 2, 3)) != 4.0f) { std::puts("openvdb: wrong value"); ++failures; }
 #endif
 
     std::puts(failures ? "consumer: FAILED" : "consumer: ok");

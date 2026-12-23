@@ -37,6 +37,7 @@ def validate_pins(pins: dict) -> list[str]:
         ("oidn.ispc_macos_sha256", "sha256", "oidn", "ispc_macos_sha256"),
         ("oidn.ispc_linux_sha256", "sha256", "oidn", "ispc_linux_sha256"),
         ("spirv_cross.source_sha512", "sha512", "spirv_cross", "source_sha512"),
+        ("openvdb.source_sha512", "sha512", "openvdb", "source_sha512"),
         ("openusd.source_sha512", "sha512", "openusd", "source_sha512"),
         ("opensubdiv.source_sha512", "sha512", "opensubdiv", "source_sha512"),
         ("materialx.source_sha512", "sha512", "materialx", "source_sha512"),
@@ -53,9 +54,21 @@ def validate_pins(pins: dict) -> list[str]:
             errors.append(f"mdl_sdk.boost.{key} is not 128 hex digits")
     if not _hex_ok(pins.get("mdl_sdk", {}).get("clang_macos", {}).get("sha256", ""), "sha256"):
         errors.append("mdl_sdk.clang_macos.sha256 is not 64 hex digits")
-    for key in ("openusd", "opensubdiv", "materialx", "mdl_sdk", "dxc"):
+    for key in ("openusd", "opensubdiv", "materialx", "mdl_sdk", "dxc", "usd_fileformats", "openvdb"):
         if not re.fullmatch(r"[0-9a-f]{40}", pins.get(key, {}).get("commit", "")):
             errors.append(f"{key}.commit is not a 40 digit commit")
+    fileformats = pins.get("usd_fileformats", {})
+    if not _hex_ok(fileformats.get("source_sha512", ""), "sha512"):
+        errors.append("usd_fileformats.source_sha512 is not 128 hex digits")
+    cpm = fileformats.get("cpm", {})
+    for entry in [{"name": "cpm_cmake", **cpm.get("cpm_cmake", {})}, *cpm.get("packages", [])]:
+        name = entry.get("name", "?")
+        if not re.fullmatch(r"[0-9a-f]{40}", entry.get("commit", "")):
+            errors.append(f"usd_fileformats cpm {name}: commit is not a 40 digit commit")
+        if not _hex_ok(entry.get("sha512", ""), "sha512"):
+            errors.append(f"usd_fileformats cpm {name}: sha512 is not 128 hex digits")
+        if entry.get("file") and not entry.get("tag"):
+            errors.append(f"usd_fileformats cpm {name}: a release file needs its tag")
     seen = set()
     for package in pins.get("image_deps", {}).get("packages", []):
         name = package.get("name", "?")
@@ -70,8 +83,9 @@ def validate_pins(pins: dict) -> list[str]:
     cpython = pins.get("python", {}).get("linux_package", {}).get("cpython", {})
     if not _hex_ok(cpython.get("sha256", ""), "sha256"):
         errors.append("python.linux_package.cpython.sha256 is not 64 hex digits")
-    if not _hex_ok(pins.get("python", {}).get("macos_package", {}).get("sha256", ""), "sha256"):
-        errors.append("python.macos_package.sha256 is not 64 hex digits")
+    for package in ("macos_package", "windows_package"):
+        if not _hex_ok(pins.get("python", {}).get(package, {}).get("sha256", ""), "sha256"):
+            errors.append(f"python.{package}.sha256 is not 64 hex digits")
     for wheel in pins.get("python", {}).get("linux_package", {}).get("wheels", []):
         if not _hex_ok(wheel.get("sha256", ""), "sha256"):
             errors.append(f"python wheel {wheel.get('name')}: sha256 is not 64 hex digits")
@@ -134,6 +148,7 @@ def versions(pins: dict) -> dict[str, str]:
         "Embree": pins["embree"]["version"],
         "OIDN": pins["oidn"]["version"],
         "MDL SDK": pins["mdl_sdk"]["version"],
+        "OpenVDB": pins["openvdb"]["version"],
         "OpenImageIO": image_version(pins, "openimageio"),
         "OpenColorIO": image_version(pins, "opencolorio"),
     }
@@ -141,8 +156,13 @@ def versions(pins: dict) -> dict[str, str]:
 
 def release_title(pins: dict) -> str:
     v = versions(pins)
-    keys = ["OpenUSD", "MaterialX", "MDL SDK", "OpenImageIO", "OpenColorIO"]
+    keys = ["OpenUSD", "MaterialX", "MDL SDK", "OpenVDB", "OpenImageIO", "OpenColorIO"]
     return f"stack-{pins['stack']}: " + ", ".join(f"{k} {v[k]}" for k in keys)
+
+
+def shipped_sources(pins: dict, groups: set[str]) -> list[dict]:
+    """iter_sources without the sources of groups that are not in `groups` (those a release ships)."""
+    return [s for s in iter_sources(pins) if s.get("group") is None or s["group"] in groups]
 
 
 def _github(repo: str, ref: str, host: str = "github.com") -> str:
@@ -151,12 +171,19 @@ def _github(repo: str, ref: str, host: str = "github.com") -> str:
     return f"https://github.com/{repo}/archive/{ref}.tar.gz"
 
 
+def cpm_package_name(package: dict) -> str:
+    """The name of a package the file format plugins add with CPM, in the sources, the SBOM and
+    share/licenses: distinct from the stack's own copy of a library (fmt is also in image_deps)."""
+    return "usd-fileformats-" + package["name"].lower().replace("_", "-")
+
+
 def iter_sources(pins: dict) -> list[dict]:
     """Every upstream download the builds make, as {name, version, url, alg, hash, platforms, kind}.
 
     kind "source" goes into the `sources` asset, "build-input" (compilers, prebuilt tools that
     are not shipped) into `build-inputs`, "git" entries are cloned at a commit (recorded, and
-    mirrored as a git bundle). `platforms` is empty for all of them.
+    mirrored as a git bundle). `platforms` is empty for all of them. "group" is set for the sources
+    of a group a release may lack (shipped_sources).
     """
     out: list[dict] = []
 
@@ -212,10 +239,25 @@ def iter_sources(pins: dict) -> list[dict]:
         "sha256", lc["sha256"], "source", ["linux-x86_64"])
     for lib in pins["python"]["linux_package"].get("static_libraries", []):
         add(lib["name"], lib["version"], lib["url"], "sha256", lib["sha256"], "source", ["linux-x86_64"])
-    mc = pins["python"]["macos_package"]
-    add("cpython-macos", mc["cpython"],
-        f"https://github.com/astral-sh/python-build-standalone/releases/download/{mc['release']}/{mc['archive']}".replace("+", "%2B"),
-        "sha256", mc["sha256"], "build-input", ["macos-arm64"])
+    for name, package, platform in (("cpython-macos", "macos_package", "macos-arm64"),
+                                    ("cpython-windows", "windows_package", "windows-x86_64")):
+        c = pins["python"][package]
+        add(name, c["cpython"],
+            f"https://github.com/astral-sh/python-build-standalone/releases/download/{c['release']}/{c['archive']}".replace("+", "%2B"),
+            "sha256", c["sha256"], "build-input", [platform])
+    o = pins["openvdb"]
+    add("openvdb", o["version"], _github(o["repository"], o["tag"]), "sha512", o["source_sha512"])
+    f = pins["usd_fileformats"]
+    first = len(out)
+    add("usd-fileformats", f["version"], _github(f["repository"], f["commit"]), "sha512", f["source_sha512"])
+    # The packages CPM adds; CPM.cmake and the test framework are build inputs, the rest is linked in.
+    for name, p in [("cpm.cmake", f["cpm"]["cpm_cmake"]), *((cpm_package_name(p), p) for p in f["cpm"]["packages"])]:
+        url = (f"https://github.com/{p['repository']}/releases/download/{p['tag']}/{p['file']}" if p.get("file")
+               else _github(p["repository"], p["commit"]))
+        kind = "build-input" if name == "cpm.cmake" or p.get("tests_only") else "source"
+        add(name, p["version"], url, "sha512", p["sha512"], kind)
+    for entry in out[first:]:
+        entry["group"] = "usd-fileformats"
     # Git checkouts: no archive hash, the commit is the pin.
     out.append({"name": "mdl-sdk", "version": m["version"], "url": f"https://github.com/{m['repository']}",
                 "alg": "git", "hash": m["commit"], "kind": "git", "platforms": []})

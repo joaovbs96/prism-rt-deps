@@ -13,7 +13,7 @@ readelf) and lists the libraries a profile needs that neither its prefix nor the
 """
 from __future__ import annotations
 
-import os
+import posixpath
 import re
 import shutil
 import stat
@@ -50,7 +50,7 @@ def rewrite_entries(rel: str, entries: list[str], components: list[str]) -> list
         for root in roots:
             if entry == root or entry.startswith(root + "/"):
                 target = PurePosixPath(entry[len(root):].lstrip("/") or ".")
-                relative = os.path.relpath(target.as_posix(), folder.as_posix())
+                relative = posixpath.relpath(target.as_posix(), folder.as_posix())
                 new = "$ORIGIN" if relative == "." else f"$ORIGIN/{relative}"
                 break
         if new not in out:

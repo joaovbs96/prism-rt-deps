@@ -5,7 +5,8 @@ Every library is built from its stock upstream sources (no patches, forks or ove
 a set of archives per platform that extract into one prefix, with a manifest that names every file,
 hash and package.
 
-Releases are tagged `stack-<N>`. A tag is one immutable GitHub release, built only by CI from that tag.
+Releases are tagged `stack-<N>`. A tag is one immutable GitHub release of the archives that CI built
+and tested on `main` for the tagged commit.
 
 ## Using a release
 
@@ -22,7 +23,8 @@ prints the prefix. It also writes `<prefix>/prism-deps.cmake`, a CMake initial-c
 cmake -C <prefix>/prism-deps.cmake -S . -B build
 ```
 
-or just `-DCMAKE_PREFIX_PATH=<prefix>`.
+or just `-DCMAKE_PREFIX_PATH=<prefix>`, on Windows with the `full` profile also
+`-DPython3_ROOT_DIR=<prefix>/python`: OpenUSD's package config would take an installed Python 3.12.
 
 A lock file is required: `--lock <file>` checks the downloaded `manifest.json` against the recorded
 stack, release commit and manifest SHA-256 (and the checkout's commit when the repository is a
@@ -49,13 +51,15 @@ A consumer asks for a profile; a profile is a list of groups.
 | `usd-nopy` | OpenSubdiv, MaterialX, OpenUSD without Python, GL and usdview (nothing links a versioned Python) |
 | `mdl` | NVIDIA MDL SDK, built without CUDA |
 | `tools` | DXC (Linux), SPIRV-Cross (macOS); empty on Windows |
+| `usd-fileformats` | The glTF and OBJ file format plugins for OpenUSD (links `usd-py312`) |
+| `openvdb` | OpenVDB and the NanoVDB headers (links `base`) |
 
 `usd-py312` and `usd-nopy` use the same file names and exclude each other.
 
 | Profile | Groups |
 |---|---|
-| `full` | `base`, `usd-py312`, `mdl`, `tools` |
-| `wheel` | `base`, `usd-nopy`, `mdl`, `tools` |
+| `full` | `base`, `usd-py312`, `mdl`, `tools`, `openvdb` |
+| `wheel` | `base`, `usd-nopy`, `mdl`, `tools`, `openvdb` |
 | `usd-plugins` | `base`, `usd-nopy` |
 
 Besides the groups a release carries `*-symbols` archives (debug symbols), `sources` (every upstream
@@ -71,11 +75,10 @@ names are `prism-rt-deps-stack-<N>-<platform>-<group>.tar.xz`.
 | `linux-x86_64` | `manylinux_2_28` image (pinned by digest), gcc-toolset | glibc 2.28, libstdc++ of the same or a newer GCC, same C++ ABI |
 | `macos-arm64` | `macos-26` hosted runner | macOS 14.0 deployment target |
 
-There is no macOS x86_64, Windows ARM64 or Linux aarch64 build. On macOS and Windows the `usd-nopy`
-group has no recipe yet, so the `wheel` and `usd-plugins` profiles are published for Linux only
-(`pins.json` `unavailable_groups`). The Windows MSVC floor is the same toolset or newer because the C++
-ABI of the DLLs must match. The manifest records the exact compiler,
-SDK, CMake and runner image of every release.
+There is no macOS x86_64, Windows ARM64 or Linux aarch64 build. `usd-fileformats` has macOS and Linux
+recipes (`pins.json` `unavailable_groups`), is in no profile and is not built by CI yet. The Windows
+MSVC floor is the same toolset or newer because the C++ ABI of the DLLs must match. The manifest
+records the exact compiler, SDK, CMake and runner image of every release.
 
 ## Building
 
@@ -90,7 +93,9 @@ python package.py release --in build/out --out build/release --commit <sha>
 roots of the groups it links (the base group first). It stages only what the group added, replaces
 build-machine prefixes in installed text files by a token, checks for forbidden files and leftovers,
 and writes the archive. A failing build step is retried once and the retry is logged. Downloads retry
-with exponential backoff and are hash-checked before use.
+with exponential backoff and are hash-checked before use. `--no-package` stops after the steps, and
+`build.py package` packages a build root built earlier: CI caches the installed trees, not the
+archives, and packages on every run.
 
 Requirements per platform are in the headers of the scripts: a C++ toolchain, CMake, Ninja, Python 3.12;
 Visual Studio 2022 on Windows; on macOS Xcode with its Metal Toolchain (OIDN's Metal device compiles
@@ -103,16 +108,19 @@ Every git-sourced dependency is checked after the clone against the commit pinne
 
 ## Trust model
 
-A release is immutable and built only by CI from a signed `stack-<N>` tag whose signer is listed in
-`.github/TAGGERS`. Each asset is attested, the manifest lists every SHA-256, and a consumer's lock pins
+A release is immutable and published only by CI from a signed `stack-<N>` tag whose signer is listed in
+`.github/TAGGERS`. It promotes the archives of the CI run on `main` for the tagged commit after checking
+the build-provenance attestation that run made for each of them. Each asset is attested again, the manifest lists every SHA-256, and a consumer's lock pins
 the manifest. Verification commands are in [docs/bumping.md](docs/bumping.md). The repository settings
 must enable immutable releases, protect `main`, and require a reviewer on the `release` environment.
 
 ## Contributing
 
 Propose a version change as a pull request that edits `pins.json` ([docs/bumping.md](docs/bumping.md)).
-CI validates the pins, runs the unit tests and lints the workflows; platform builds run after merge. A
-maintainer signs and pushes the tag and approves the publish.
+CI validates the pins, runs the unit tests and lints the workflows; platform builds run after merge.
+Each build unit (a script and what it installs) is cached under a key made of its pins, its scripts and
+the units it links, so a change rebuilds only the units it touches, and a failed run resumes at the unit
+that failed. A maintainer signs and pushes the tag and approves the publish.
 
 ## Updating a dependency
 

@@ -1,5 +1,5 @@
 name: Build one dependency group
-description: Builds a group with build.py (cache-aware), uploads its archives, and for the base group its build root.
+description: Builds a group unit by unit with build.py (cache-aware), packages it, uploads its archives, and for the base group its build root.
 
 inputs:
   platform:
@@ -9,7 +9,10 @@ inputs:
     description: Group name from pins.json
     required: true
   cache:
-    description: Restore and save the group's cache ("true" or "false"; releases use "false")
+    description: Restore and save the units' caches of installed trees ("true" or "false"; releases use "false")
+    default: "false"
+  save-cache:
+    description: Save the cache entries of the units built ("true" or "false")
     default: "false"
   strict-licences:
     description: Fail when a package has no share/licenses folder
@@ -21,10 +24,14 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Python on the manylinux image
+    # The container runs as root on a checkout it does not own; git (the archives' SOURCE_DATE_EPOCH)
+    # refuses such a repository unless it is listed as safe.
+    - name: Python and git on the manylinux image
       if: runner.os == 'Linux'
       shell: bash
-      run: echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
+      run: |
+        echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
     # Ninja, NASM (libjpeg-turbo's SIMD code), shasum (the MDL SDK script), libtinfo.so.5 (the clang 12
     # release binary) and the X11/GL headers of MaterialXRender and OpenUSD's imaging. The libraries of
@@ -37,87 +44,140 @@ runs:
           libXt-devel mesa-libGL-devel
         dnf clean all
 
+    # 3.12.10 is the last 3.12 with macOS and Windows builds (later 3.12 releases are source only).
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       if: runner.os != 'Linux'
       with:
-        python-version: "3.12.16"
+        python-version: "3.12.10"
 
     - name: Visual Studio environment
       if: runner.os == 'Windows'
       shell: pwsh
       run: ./ci/msvc_env.ps1
 
-    - name: Work folders and the cache key
+    # DEPS_PLATFORM, not PLATFORM: the Visual Studio environment sets Platform, and Windows ignores case.
+    - name: Work folders and the cache keys
       id: setup
       shell: bash
       env:
-        PLATFORM: ${{ inputs.platform }}
+        DEPS_PLATFORM: ${{ inputs.platform }}
         GROUP: ${{ inputs.group }}
       run: |
         python build.py validate-pins
-        echo "key=$(python build.py cache-key --platform "$PLATFORM" --group "$GROUP")" >> "$GITHUB_OUTPUT"
-        if [ "$GROUP" = base ]; then
-          printf 'paths<<EOF\nbuild/out/%s\nbuild/root\nEOF\n' "$PLATFORM" >> "$GITHUB_OUTPUT"
-        else
-          printf 'paths<<EOF\nbuild/out/%s\nEOF\n' "$PLATFORM" >> "$GITHUB_OUTPUT"
-        fi
+        python build.py cache-plan --platform "$DEPS_PLATFORM" --group "$GROUP" | tee -a "$GITHUB_OUTPUT"
         mkdir -p build/root build/out build/work
 
-    - name: Restore the cache
-      id: cache
-      if: inputs.cache == 'true'
+    # The base units this group builds on (its steps and its packaging read their prefixes) come from
+    # their cache entries, or from the base job's artifact (kept two days) when one is missing or the
+    # cache is off. deps_lib/recipes.py MAX_BASE_UNITS is the number of slots.
+    - name: Base unit 1 from the cache
+      id: base1
+      if: inputs.cache == 'true' && steps.setup.outputs.b1_key != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ steps.setup.outputs.paths }}
-        key: ${{ steps.setup.outputs.key }}
+        path: ${{ steps.setup.outputs.b1_paths }}
+        key: ${{ steps.setup.outputs.b1_key }}
 
-    - name: Build root of the base group
-      if: inputs.group != 'base' && steps.cache.outputs.cache-hit != 'true'
+    - name: Base unit 2 from the cache
+      id: base2
+      if: inputs.cache == 'true' && steps.setup.outputs.b2_key != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.setup.outputs.b2_paths }}
+        key: ${{ steps.setup.outputs.b2_key }}
+
+    - name: Base unit 3 from the cache
+      id: base3
+      if: inputs.cache == 'true' && steps.setup.outputs.b3_key != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.setup.outputs.b3_paths }}
+        key: ${{ steps.setup.outputs.b3_key }}
+
+    - name: Build root of the base group from the base job
+      if: >-
+        steps.setup.outputs.base_units != '0' && (inputs.cache != 'true' ||
+        steps.base1.outputs.cache-hit != 'true' ||
+        (steps.setup.outputs.b2_key != '' && steps.base2.outputs.cache-hit != 'true') ||
+        (steps.setup.outputs.b3_key != '' && steps.base3.outputs.cache-hit != 'true'))
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: root-${{ inputs.platform }}
         path: build/root
 
-    # OIDN's Metal device compiles Metal shaders: Xcode 26 and newer ship the Metal Toolchain as a
-    # separate component.
-    - name: Metal Toolchain
-      if: runner.os == 'macOS' && inputs.group == 'base' && steps.cache.outputs.cache-hit != 'true'
-      shell: bash
-      run: |
-        if xcrun metal --version > /dev/null 2>&1; then
-          echo "Metal Toolchain present"
-        else
-          xcodebuild -downloadComponent MetalToolchain
-        fi
-        xcrun metal --version
+    # Each unit restores its own cache entry, or builds and saves it at once, so a failed job resumes at
+    # the unit that failed. deps_lib/recipes.py MAX_UNITS is the number of slots.
+    - name: Unit 1
+      if: steps.setup.outputs.u1_key != ''
+      uses: ./.github/actions/build-unit
+      with:
+        platform: ${{ inputs.platform }}
+        group: ${{ inputs.group }}
+        unit: ${{ steps.setup.outputs.u1_name }}
+        key: ${{ steps.setup.outputs.u1_key }}
+        paths: ${{ steps.setup.outputs.u1_paths }}
+        cache: ${{ inputs.cache }}
+        save-cache: ${{ inputs.save-cache }}
+        jobs: ${{ inputs.jobs }}
+        toolchain: ${{ inputs.group == 'base' && 'true' || 'false' }}
 
-    - name: Build
-      if: steps.cache.outputs.cache-hit != 'true'
+    - name: Unit 2
+      if: steps.setup.outputs.u2_key != ''
+      uses: ./.github/actions/build-unit
+      with:
+        platform: ${{ inputs.platform }}
+        group: ${{ inputs.group }}
+        unit: ${{ steps.setup.outputs.u2_name }}
+        key: ${{ steps.setup.outputs.u2_key }}
+        paths: ${{ steps.setup.outputs.u2_paths }}
+        cache: ${{ inputs.cache }}
+        save-cache: ${{ inputs.save-cache }}
+        jobs: ${{ inputs.jobs }}
+
+    - name: Unit 3
+      if: steps.setup.outputs.u3_key != ''
+      uses: ./.github/actions/build-unit
+      with:
+        platform: ${{ inputs.platform }}
+        group: ${{ inputs.group }}
+        unit: ${{ steps.setup.outputs.u3_name }}
+        key: ${{ steps.setup.outputs.u3_key }}
+        paths: ${{ steps.setup.outputs.u3_paths }}
+        cache: ${{ inputs.cache }}
+        save-cache: ${{ inputs.save-cache }}
+        jobs: ${{ inputs.jobs }}
+
+    - name: Unit 4
+      if: steps.setup.outputs.u4_key != ''
+      uses: ./.github/actions/build-unit
+      with:
+        platform: ${{ inputs.platform }}
+        group: ${{ inputs.group }}
+        unit: ${{ steps.setup.outputs.u4_name }}
+        key: ${{ steps.setup.outputs.u4_key }}
+        paths: ${{ steps.setup.outputs.u4_paths }}
+        cache: ${{ inputs.cache }}
+        save-cache: ${{ inputs.save-cache }}
+        jobs: ${{ inputs.jobs }}
+
+    # Relocation, checks and archives run on every run, on the built or restored tree; the archives are
+    # deterministic (sorted members, fixed owner, modes and times from SOURCE_DATE_EPOCH).
+    - name: Package
       shell: bash
       env:
-        PLATFORM: ${{ inputs.platform }}
+        DEPS_PLATFORM: ${{ inputs.platform }}
         GROUP: ${{ inputs.group }}
-        JOBS: ${{ inputs.jobs }}
         STRICT: ${{ inputs.strict-licences }}
       run: |
-        if [ "$GROUP" = base ]; then
-          mkdir -p "build/out/$PLATFORM"
-          python ci/toolchain.py "$PLATFORM" "build/out/$PLATFORM/toolchain.json"
-        fi
-        jobs=$JOBS
-        [ "$jobs" != 0 ] || jobs=$(python -c "import os; print(os.cpu_count() or 2)")
         extra=()
         [ "$STRICT" != true ] || extra+=(--strict-licences)
-        export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-        python build.py build --platform "$PLATFORM" --group "$GROUP" --work build/work --root build/root \
-          --out build/out --jobs "$jobs" "${extra[@]}"
-
-    - name: Save the cache
-      if: inputs.cache == 'true' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ steps.setup.outputs.paths }}
-        key: ${{ steps.setup.outputs.key }}
+        SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+        export SOURCE_DATE_EPOCH
+        python build.py package --platform "$DEPS_PLATFORM" --group "$GROUP" --work build/work --root build/root \
+          --out build/out "${extra[@]}"
+        if [ "$GROUP" = base ]; then
+          cp build/root/toolchain.json "build/out/$DEPS_PLATFORM/toolchain.json"
+        fi
 
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
