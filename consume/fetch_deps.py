@@ -227,6 +227,9 @@ def cmake_cache_file(prefix: Path, groups: list[str], manifest: dict, platform: 
         # Windows: the interpreter and its Lib are in a folder of their own.
         python = f"{p}/python" if platform.startswith("windows") else p
         lines.append(f'set(PRISM_DEPS_PYTHON_ROOT "{python}" CACHE PATH "")')
+        if platform.startswith("windows"):
+            # pxrConfig.cmake looks for Python's headers and library alone, which may find an installed one.
+            lines.append(f'set(Python3_ROOT_DIR "{python}" CACHE PATH "")')
     if "tools" in groups and ((existing or prefix) / "bin" / ("dxc.exe" if platform.startswith("windows") else "dxc")).exists():
         lines.append(f'set(PRISM_DXC "{p}/bin/dxc" CACHE FILEPATH "")')
     return "\n".join(lines) + "\n"

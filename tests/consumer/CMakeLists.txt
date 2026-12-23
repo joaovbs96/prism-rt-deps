@@ -1,8 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
 project(prism_rt_deps_consumer CXX)
 
-# Configure with -DCMAKE_PREFIX_PATH=<prefix> only (the prefix of fetch_deps.py), on a prefix that was
-# moved: this proves the installed CMake packages carry no build-machine paths.
+# Configure with -DCMAKE_PREFIX_PATH=<prefix> only (the prefix of fetch_deps.py; run.sh also names the
+# prefix's Python on Windows), on a prefix that was moved: this proves the installed CMake packages carry
+# no build-machine paths.
 option(CONSUMER_USD "Also use OpenUSD and MaterialX (the usd groups)" ON)
 option(CONSUMER_USD_IMAGING "Also use Hydra's task library and usdImagingGL (usd-py312: Storm and GL)" OFF)
 option(CONSUMER_MDL "Also include the MDL SDK headers (the mdl group)" ON)
@@ -42,8 +43,20 @@ endif()
 if(CONSUMER_OPENVDB)
   find_package(OpenVDB CONFIG REQUIRED COMPONENTS openvdb nanovdb)
   target_compile_definitions(consumer PRIVATE CONSUMER_OPENVDB=1)
+  # NanoVDB's headers test __cplusplus, which MSVC keeps at C++98 without this option.
+  target_compile_options(consumer PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>)
   target_link_libraries(consumer PRIVATE OpenVDB::openvdb OpenVDB::nanovdb)
 endif()
+
+# Every package comes from the prefix, not from the machine.
+foreach(_package TBB OpenImageIO OpenColorIO embree OpenImageDenoise pxr MaterialX OpenVDB)
+  if(${_package}_DIR)
+    cmake_path(IS_PREFIX CMAKE_PREFIX_PATH "${${_package}_DIR}" NORMALIZE _inside)
+    if(NOT _inside)
+      message(FATAL_ERROR "${_package} was found outside the prefix: ${${_package}_DIR}")
+    endif()
+  endif()
+endforeach()
 
 enable_testing()
 add_test(NAME consumer COMMAND consumer)
@@ -51,6 +64,12 @@ set(_tests consumer)
 if(CONSUMER_USD_IMAGING)
   # usd-py312: the interpreter pxrConfig.cmake names must be in the prefix and import USD's bindings.
   find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
+  foreach(_path "${Python3_EXECUTABLE}" ${Python3_INCLUDE_DIRS})
+    cmake_path(IS_PREFIX CMAKE_PREFIX_PATH "${_path}" NORMALIZE _inside)
+    if(NOT _inside)
+      message(FATAL_ERROR "Python was found outside the prefix: ${_path}")
+    endif()
+  endforeach()
   add_test(NAME consumer_python COMMAND "${Python3_EXECUTABLE}" -c "from pxr import Usd")
   set_tests_properties(consumer_python PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_PREFIX_PATH}/lib/python")
   list(APPEND _tests consumer_python)

@@ -48,7 +48,9 @@
         "**/site-packages/shiboken6*/**",
         "**/site-packages/OpenGL*/**",
         "**/site-packages/PyOpenGL*/**",
-        "**/site-packages/numpy*/**"
+        "**/site-packages/numpy*/**",
+        "lib/python/pxr/**/*.pyc",
+        "tests/**"
       ]
     },
     "usd-nopy": {

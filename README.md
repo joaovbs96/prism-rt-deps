@@ -23,7 +23,8 @@ prints the prefix. It also writes `<prefix>/prism-deps.cmake`, a CMake initial-c
 cmake -C <prefix>/prism-deps.cmake -S . -B build
 ```
 
-or just `-DCMAKE_PREFIX_PATH=<prefix>`.
+or just `-DCMAKE_PREFIX_PATH=<prefix>`, on Windows with the `full` profile also
+`-DPython3_ROOT_DIR=<prefix>/python`: OpenUSD's package config would take an installed Python 3.12.
 
 A lock file is required: `--lock <file>` checks the downloaded `manifest.json` against the recorded
 stack, release commit and manifest SHA-256 (and the checkout's commit when the repository is a

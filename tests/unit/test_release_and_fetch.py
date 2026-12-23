@@ -103,6 +103,7 @@ class ReleaseAndFetchTest(unittest.TestCase):
 
     def test_windows_python_root_is_its_own_folder(self):
         text = fetch_deps.cmake_cache_file(Path("/p"), ["base", "usd-py312"], {"stack": "stack-2"}, "windows-x86_64")
+        self.assertIn('Python3_ROOT_DIR "/p/python"', text)
         self.assertIn('/python" CACHE PATH', text)
 
     def test_lock_roundtrip_and_mismatch(self):
