@@ -7,7 +7,7 @@
 # Usage:
 #   scripts/macos/build_usd_stack_macos.sh --source-dir DIR --prefix DIR \
 #       --tbb-root DIR --ocio-root DIR [--python PYTHON] [--jobs N] \
-#       [--usd-only] [--skip-pip-install] [--allow-python-version]
+#       [--usd-only] [--skip-pip-install] [--allow-python-version] [--no-python]
 # --prefix DIR installs into DIR/osd, DIR/mtlx and DIR/usd; or pass
 #   --osd-prefix, --materialx-prefix and --usd-prefix.
 # --tbb-root: the oneTBB PrismRT links (its lib/cmake/TBB).
@@ -19,10 +19,15 @@
 # --usd-only: OpenUSD alone, against existing OpenSubdiv and MaterialX prefixes.
 # --allow-python-version: build with another Python minor version than
 #   pins.json names (usdview and OpenUSD's Python modules then need it).
+# --no-python: the usd-nopy group's OpenUSD, as scripts/linux/build_usd_linux.sh
+#   --no-gpu --no-python: no Python bindings, usdview, GPU imaging (Storm, GL,
+#   Metal, Hgi) or OpenColorIO plugin, and no MaterialXRender. Its libraries
+#   reference no Python symbols. --python then only reads pins.json, in any
+#   version.
 set -euo pipefail
 
 source_dir="" prefix="" osd_prefix="" mtlx_prefix="" usd_prefix="" tbb_root="" ocio_root=""
-python="python3" jobs="" usd_only=0 skip_pip=0 allow_python=0
+python="python3" jobs="" usd_only=0 skip_pip=0 allow_python=0 no_python=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --source-dir) source_dir="$2"; shift 2 ;;
@@ -37,13 +42,14 @@ while [ $# -gt 0 ]; do
         --usd-only) usd_only=1; shift ;;
         --skip-pip-install) skip_pip=1; shift ;;
         --allow-python-version) allow_python=1; shift ;;
+        --no-python) no_python=1; shift ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 fail() { echo "error: $*" >&2; exit 1; }
 [ "$(uname)" = "Darwin" ] || fail "build_usd_stack_macos.sh builds on macOS"
 [ -n "$source_dir" ] && [ -n "$tbb_root" ] && [ -n "$ocio_root" ] ||
-    fail "usage: $0 --source-dir DIR (--prefix DIR | --osd-prefix DIR --materialx-prefix DIR --usd-prefix DIR) --tbb-root DIR --ocio-root DIR [--python PYTHON] [--jobs N] [--usd-only] [--skip-pip-install] [--allow-python-version]"
+    fail "usage: $0 --source-dir DIR (--prefix DIR | --osd-prefix DIR --materialx-prefix DIR --usd-prefix DIR) --tbb-root DIR --ocio-root DIR [--python PYTHON] [--jobs N] [--usd-only] [--skip-pip-install] [--allow-python-version] [--no-python]"
 if [ -z "$prefix" ] && { [ -z "$osd_prefix" ] || [ -z "$mtlx_prefix" ] || [ -z "$usd_prefix" ]; }; then
     fail "pass --prefix, or all of --osd-prefix, --materialx-prefix and --usd-prefix"
 fi
@@ -69,7 +75,7 @@ ocio_version=$(dep image_deps packages opencolorio version); python_version=$(de
 
 python=$(command -v "$python") || fail "no Python $python"
 found_python=$("$python" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
-if [ "$found_python" != "$python_version" ]; then
+if [ "$found_python" != "$python_version" ] && [ "$no_python" = 0 ]; then
     [ "$allow_python" = 1 ] || fail "Python $python_version expected (pins.json), found $found_python at $python (--allow-python-version builds with it anyway)"
     echo "warning: Python $found_python instead of $python_version (pins.json)" >&2
 fi
@@ -111,13 +117,15 @@ clone() { # url tag dest
 
 # usdview is only built when its Python modules import; pyside6-uic generates
 # its forms.
-if [ "$skip_pip" = 0 ]; then
-    "$python" -m pip install --disable-pip-version-check \
-        "PySide6==$(dep python packages PySide6)" "PyOpenGL==$(dep python packages PyOpenGL)"
+if [ "$no_python" = 0 ]; then
+    if [ "$skip_pip" = 0 ]; then
+        "$python" -m pip install --disable-pip-version-check \
+            "PySide6==$(dep python packages PySide6)" "PyOpenGL==$(dep python packages PyOpenGL)"
+    fi
+    "$python" -c "import PySide6, OpenGL; print('PySide6', PySide6.__version__, 'PyOpenGL', OpenGL.__version__)"
+    uic="$python_bin/pyside6-uic"
+    [ -x "$uic" ] || fail "no pyside6-uic beside $python"
 fi
-"$python" -c "import PySide6, OpenGL; print('PySide6', PySide6.__version__, 'PyOpenGL', OpenGL.__version__)"
-uic="$python_bin/pyside6-uic"
-[ -x "$uic" ] || fail "no pyside6-uic beside $python"
 
 if [ "$usd_only" = 0 ]; then
     osd_src="$source_dir/OpenSubdiv"
@@ -131,12 +139,13 @@ if [ "$usd_only" = 0 ]; then
     cp "$osd_src/LICENSE.txt" "$osd_prefix/share/licenses/opensubdiv/"
 
     mtlx_src="$source_dir/MaterialX"
+    render=ON; [ "$no_python" = 0 ] || render=OFF
     clone https://github.com/AcademySoftwareFoundation/MaterialX "$mtlx_tag" "$mtlx_src"
     cmake -S "$mtlx_src" -B "$mtlx_src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX="$mtlx_prefix" -DMATERIALX_BUILD_SHARED_LIBS=ON \
         -DMATERIALX_BUILD_GEN_MDL=ON -DMATERIALX_BUILD_GEN_GLSL=ON -DMATERIALX_BUILD_GEN_OSL=ON \
         -DMATERIALX_BUILD_GEN_ESSL=ON -DMATERIALX_BUILD_GEN_MSL=ON -DMATERIALX_BUILD_PYTHON=OFF \
-        -DMATERIALX_BUILD_VIEWER=OFF -DMATERIALX_BUILD_GRAPH_EDITOR=OFF -DMATERIALX_BUILD_RENDER=ON \
+        -DMATERIALX_BUILD_VIEWER=OFF -DMATERIALX_BUILD_GRAPH_EDITOR=OFF -DMATERIALX_BUILD_RENDER="$render" \
         -DMATERIALX_BUILD_TESTS=OFF -DMATERIALX_INSTALL_PYTHON=OFF -DMATERIALX_BUILD_DOCS=OFF
     cmake --build "$mtlx_src/build" --target install "${parallel[@]}"
     mkdir -p "$mtlx_prefix/share/licenses/materialx"
@@ -155,47 +164,67 @@ ls "$ocio_root"/lib/libOpenColorIO*.dylib >/dev/null 2>&1 ||
 
 # OpenUSD: Python modules in lib/python (prism_env.sh, the package and the
 # tests expect that layout); undefined dynamic lookup so the modules load in
-# any Python of that version.
+# any Python of that version. With --no-python no GPU imaging either: OpenUSD
+# derives it from GL, Metal and Vulkan support, and Metal is on by default.
 usd_src="$source_dir/OpenUSD"
 clone https://github.com/PixarAnimationStudios/OpenUSD "$usd_tag" "$usd_src"
 # The scripts and pxrConfig.cmake name the shipped Python (a venv's base), as
 # on Linux; the venv's modules stay importable for the build.
-interpreter="$python_root/bin/python3"
-export PYTHONPATH="$("$python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')${PYTHONPATH:+:$PYTHONPATH}"
+if [ "$no_python" = 0 ]; then
+    interpreter="$python_root/bin/python3"
+    export PYTHONPATH="$("$python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')${PYTHONPATH:+:$PYTHONPATH}"
+    usd_options=(-DPython3_EXECUTABLE="$interpreter" -DPython3_ROOT_DIR="$python_root"
+        -DPXR_PY_UNDEFINED_DYNAMIC_LOOKUP=ON -DPXR_PYTHON_SHEBANG="$interpreter" -DPYSIDEUICBINARY="$uic"
+        -DPXR_PYTHON_INSTALL_DIR=lib/python
+        -DPXR_ENABLE_PYTHON_SUPPORT=ON -DPXR_BUILD_USDVIEW=ON -DPXR_BUILD_GPU_SUPPORT=ON
+        -DPXR_BUILD_OPENCOLORIO_PLUGIN=ON -DOpenColorIO_DIR="$ocio_root/lib/cmake/OpenColorIO")
+else
+    usd_options=(-DPXR_ENABLE_PYTHON_SUPPORT=OFF -DPXR_BUILD_USDVIEW=OFF -DPXR_BUILD_GPU_SUPPORT=OFF
+        -DPXR_ENABLE_GL_SUPPORT=OFF -DPXR_ENABLE_METAL_SUPPORT=OFF -DPXR_BUILD_OPENCOLORIO_PLUGIN=OFF)
+fi
 cmake -S "$usd_src" -B "$usd_src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$usd_prefix" \
-    -DPython3_EXECUTABLE="$interpreter" -DPython3_ROOT_DIR="$python_root" \
-    -DPXR_PY_UNDEFINED_DYNAMIC_LOOKUP=ON -DPXR_PYTHON_SHEBANG="$interpreter" -DPYSIDEUICBINARY="$uic" \
     -DTBB_DIR="$tbb_root/lib/cmake/TBB" -DPXR_FIND_TBB_IN_CONFIG=ON \
-    -DPXR_PYTHON_INSTALL_DIR=lib/python \
     -DOpenSubdiv_DIR="$osd_prefix/lib/cmake/OpenSubdiv" \
     -DOPENSUBDIV_INCLUDE_DIR="$osd_prefix/include/opensubdiv" \
     -DMaterialX_DIR="$mtlx_prefix/lib/cmake/MaterialX" \
     -DPXR_BUILD_TESTS=OFF -DPXR_BUILD_EXAMPLES=OFF -DPXR_BUILD_TUTORIALS=OFF \
     -DPXR_BUILD_DOCUMENTATION=OFF -DPXR_BUILD_HTML_DOCUMENTATION=OFF \
-    -DPXR_BUILD_IMAGING=ON -DPXR_BUILD_USD_IMAGING=ON -DPXR_BUILD_USDVIEW=ON \
-    -DPXR_BUILD_GPU_SUPPORT=ON -DPXR_ENABLE_PYTHON_SUPPORT=ON \
+    -DPXR_BUILD_IMAGING=ON -DPXR_BUILD_USD_IMAGING=ON \
     -DPXR_ENABLE_MATERIALX_SUPPORT=ON -DPXR_BUILD_USD_TOOLS=ON \
-    -DPXR_BUILD_OPENCOLORIO_PLUGIN=ON -DOpenColorIO_DIR="$ocio_root/lib/cmake/OpenColorIO"
+    "${usd_options[@]}"
+# usdzip includes a header that usdUtilsValidators copies into the build tree, without
+# depending on it: that target first.
+cmake --build "$usd_src/build" --target usdUtilsValidators "${parallel[@]}"
 cmake --build "$usd_src/build" --target install "${parallel[@]}"
 
-# Checks: hdx links the shared OpenColorIO and exports none of its symbols;
-# no legacy TBB headers; usdview built.
-hdx="$usd_prefix/lib/libusd_hdx.dylib"
-# (Read once: grep -q in a pipe would fail it under pipefail.)
-hdx_links=$(otool -L "$hdx"); hdx_defined=$(nm -gU "$hdx")
-grep -q 'libOpenColorIO' <<<"$hdx_links" ||
-    fail "libusd_hdx does not link OpenColorIO: OpenUSD was built without it"
-if grep -q -E ' __ZN[KS]?[0-9]+OpenColorIO_v' <<<"$hdx_defined"; then
-    fail "libusd_hdx exports OpenColorIO's symbols"
-fi
 [ ! -d "$usd_prefix/include/tbb" ] || fail "the OpenUSD install has legacy TBB headers: built against the wrong TBB"
-[ -d "$usd_prefix/lib/python/pxr/Usdviewq" ] || fail "usdview was not built (PySide6 or PyOpenGL missing?)"
+# (Tools' output read once below: grep -q in a pipe would fail them under pipefail.)
+if [ "$no_python" = 0 ]; then
+    # Checks: hdx links the shared OpenColorIO and exports none of its symbols; usdview built.
+    hdx="$usd_prefix/lib/libusd_hdx.dylib"
+    hdx_links=$(otool -L "$hdx"); hdx_defined=$(nm -gU "$hdx")
+    grep -q 'libOpenColorIO' <<<"$hdx_links" ||
+        fail "libusd_hdx does not link OpenColorIO: OpenUSD was built without it"
+    if grep -q -E ' __ZN[KS]?[0-9]+OpenColorIO_v' <<<"$hdx_defined"; then
+        fail "libusd_hdx exports OpenColorIO's symbols"
+    fi
+    [ -d "$usd_prefix/lib/python/pxr/Usdviewq" ] || fail "usdview was not built (PySide6 or PyOpenGL missing?)"
+    # The package script needs usdview's entry point as a module.
+    cp "$usd_src/pxr/usdImaging/bin/usdview/usdview.py" "$usd_prefix/lib/python/usdview.py"
+else
+    # Check: no library or plugin references a Python symbol or library.
+    for library in "$usd_prefix"/lib/*.dylib "$usd_prefix"/plugin/usd/*.dylib; do
+        [ -f "$library" ] || continue
+        undefined=$(nm -u "$library"); links=$(otool -L "$library")
+        if grep -q -E '^[[:space:]]*_+Py' <<<"$undefined" || grep -q -i 'python' <<<"${links#*:}"; then
+            fail "$(basename "$library") references Python"
+        fi
+    done
+fi
 
-# The package script needs usdview's entry point as a module, and the
-# packages ship OpenUSD's licence and notice, which the install does not copy,
-# in share/licenses/openusd/, where the packager collects them.
-cp "$usd_src/pxr/usdImaging/bin/usdview/usdview.py" "$usd_prefix/lib/python/usdview.py"
+# The packages ship OpenUSD's licence and notice, which the install does not
+# copy, in share/licenses/openusd/, where the packager collects them.
 mkdir -p "$usd_prefix/share/licenses/openusd"
 cp "$usd_src/LICENSE.txt" "$usd_prefix/share/licenses/openusd/"
 [ ! -f "$usd_src/NOTICE.txt" ] || cp "$usd_src/NOTICE.txt" "$usd_prefix/share/licenses/openusd/"
