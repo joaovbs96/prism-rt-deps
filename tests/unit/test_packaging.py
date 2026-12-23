@@ -60,17 +60,6 @@ class StageRelocateTest(unittest.TestCase):
             self.assertEqual(relocate.from_token(staging, fixed, "@@T@@", tmp / "final"), 1)
             self.assertIn((tmp / "final").as_posix() + "/include", (staging / fixed[0]).read_text())
 
-    def test_subdir_roots_map_into_the_prefix(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            write(tmp / "bin" / "usdview", "#!/opt/tool/Python/3.12/x64/python.exe\n")
-            write(tmp / "cmake" / "t.cmake", 'set(I "/opt/tool/Python/3.12/x64/include;/b/root/lib")')
-            fixed = relocate.to_token(tmp, ["bin/usdview", "cmake/t.cmake"], ["/b/root"], "@@T@@",
-                                      {"/opt/tool/Python/3.12/x64": "python"})
-            self.assertEqual(fixed, ["bin/usdview", "cmake/t.cmake"])
-            self.assertEqual((tmp / "bin" / "usdview").read_text(), "#!@@T@@/python/python.exe\n")
-            self.assertEqual((tmp / "cmake" / "t.cmake").read_text(), 'set(I "@@T@@/python/include;@@T@@/lib")')
-
     def test_leftovers_and_forbidden(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
@@ -97,6 +86,18 @@ class GroupTest(unittest.TestCase):
             names = archive.extract_tar_xz(tmp / "out" / "linux-x86_64" / record["file"], tmp / "x")
             self.assertNotIn("lib/python3.12/site-packages/PySide6/QtCore.so", names)
             self.assertIn("share/prism-rt-deps/usd-py312.json", names)
+
+    def test_windows_bin_has_the_stacks_onetbb(self):
+        pins = pinlib.load_pins()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            root = tmp / "root"
+            tbb = make_component(root, "tbb", {f"redist/intel64/vc14/{n}.dll": "new" for n in ("tbb12", "tbbmalloc")})
+            embree = make_component(root, "embree", {f"bin/{n}.dll": "old" for n in ("embree4", "tbb12", "tbbmalloc")})
+            record = group.package_group(pins, "windows-x86_64", "base", [tbb, embree], root, [], tmp / "out", 0, log=lambda *_: None)
+            archive.extract_tar_xz(tmp / "out" / "windows-x86_64" / record["file"], tmp / "x")
+            self.assertEqual({n: (tmp / "x" / "bin" / f"{n}.dll").read_text() for n in ("embree4", "tbb12", "tbbmalloc")},
+                             {"embree4": "old", "tbb12": "new", "tbbmalloc": "new"})
 
     def test_remove_tree_removes_read_only_files(self):
         import os, stat
@@ -141,11 +142,11 @@ class ManifestTest(unittest.TestCase):
             for g in pins["groups"]:
                 recipes.group_packages(pins, platform, g)
 
-    def test_windows_ships_no_cpython(self):
+    def test_every_platform_ships_cpython(self):
         pins = pinlib.load_pins()
-        names = lambda platform: [p["name"] for p in recipes.group_packages(pins, platform, "usd-py312")]
-        self.assertNotIn("cpython", names("windows-x86_64"))
-        self.assertIn("cpython", names("linux-x86_64"))
+        for platform in recipes.RECIPES:
+            names = [p["name"] for p in recipes.group_packages(pins, platform, "usd-py312")]
+            self.assertIn("cpython", names, platform)
 
     def test_placeholder_expansion(self):
         pins = pinlib.load_pins()

@@ -27,6 +27,14 @@ def linux(*names):
     return {("linux-x86_64", *n.split("/")) for n in names}
 
 
+def everywhere(*names):
+    return {(p, *n.split("/")) for p in ("linux-x86_64", "macos-arm64", "windows-x86_64") for n in names}
+
+
+def fileformats():
+    return {(p, "usd-fileformats", "plugins") for p in ("linux-x86_64", "macos-arm64")}
+
+
 class RetryTest(unittest.TestCase):
     def test_one_retry_is_logged(self):
         calls, logged = [], []
@@ -65,11 +73,10 @@ class RetryTest(unittest.TestCase):
         for section, edit, expected in (
             # the image libraries, and every unit that builds on them
             ("image_deps", lambda d: d["packages"][0].update(version="9.9.9"),
-             linux("base/image", "usd-py312/python", "usd-py312/usd", "usd-nopy/usd", "mdl/mdl")
-             | {("macos-arm64", g, u) for g, u in (("base", "image"), ("usd-py312", "usd"), ("mdl", "mdl"))}
-             | {("windows-x86_64", g, u) for g, u in (("base", "image"), ("usd-py312", "usd"), ("mdl", "mdl"))}),
-            ("openusd", lambda d: d.update(version="9.9.9"),
-             linux("usd-py312/usd", "usd-nopy/usd") | {("macos-arm64", "usd-py312", "usd"), ("windows-x86_64", "usd-py312", "usd")}),
+             everywhere("base/image", "usd-py312/usd", "usd-nopy/usd", "mdl/mdl", "openvdb/openvdb") | fileformats()
+             | linux("usd-py312/python")),
+            ("openusd", lambda d: d.update(version="9.9.9"), everywhere("usd-py312/usd", "usd-nopy/usd") | fileformats()),
+            ("openvdb", lambda d: d.update(version="9.9.9"), everywhere("openvdb/openvdb")),
             ("dxc", lambda d: d.update(commit="0" * 40), linux("tools/dxc")),
         ):
             changed = copy.deepcopy(pins)
@@ -156,7 +163,7 @@ class RetryTest(unittest.TestCase):
                         recipes._pin_value(pins, path)
                     for ref in u.get("links", []):
                         g, name = recipes._link(group, ref)
-                        self.assertTrue(name in earlier if g == group else g == "base" and g in pins["groups"][group]["links"],
+                        self.assertTrue(name in earlier if g == group else g in pins["groups"][group]["links"],
                                         f"{where}/{u['name']} links {ref}")
                         recipes._unit(platform, g, name)
                     earlier.add(u["name"])
@@ -196,7 +203,7 @@ class RetryTest(unittest.TestCase):
             changed["forbidden"]["paths"].append("**/*.foo")
             changed["groups"]["usd-py312"]["exclude"].append("**/foo/**")
             changed["licenses"]["openusd"] = "other"
-            changed["platforms"]["macos-arm64"]["unavailable_groups"] = []
+            changed["platforms"]["windows-x86_64"]["unavailable_groups"] = []
             changed["python"]["_comment"] = "a comment"
             self.assertEqual(keys, all_keys(changed, repo))
 
@@ -208,17 +215,19 @@ class RetryTest(unittest.TestCase):
         cases = {
             "scripts/linux/build_dxc_linux.sh": linux("tools/dxc"),
             # and the units that build on the image libraries
-            "scripts/linux/build_image_deps_linux.sh": linux("base/image", "usd-py312/python", "usd-py312/usd",
-                                                             "usd-nopy/usd", "mdl/mdl"),
-            "scripts/linux/build_python_linux.sh": linux("usd-py312/python", "usd-py312/usd"),
-            "scripts/linux/build_osd_materialx_linux.sh": linux("usd-py312/osd-materialx", "usd-py312/usd",
-                                                                "usd-nopy/osd-materialx", "usd-nopy/usd"),
+            "scripts/linux/build_image_deps_linux.sh": linux("base/image", "usd-py312/python", "usd-py312/usd", "usd-nopy/usd",
+                                                             "mdl/mdl", "openvdb/openvdb", "usd-fileformats/plugins"),
+            "scripts/linux/build_python_linux.sh": linux("usd-py312/python", "usd-py312/usd", "usd-fileformats/plugins"),
+            "scripts/linux/build_osd_materialx_linux.sh": linux("usd-py312/osd-materialx", "usd-py312/usd", "usd-nopy/osd-materialx",
+                                                                "usd-nopy/usd", "usd-fileformats/plugins"),
             "scripts/macos/build_clang_macos.sh": {("macos-arm64", "mdl", "clang"), ("macos-arm64", "mdl", "mdl")},
-            "scripts/macos/build_onetbb_macos.sh": {("macos-arm64", "base", "cpu"), ("macos-arm64", "base", "oidn"),
-                                                    ("macos-arm64", "usd-py312", "usd")},
+            "scripts/macos/build_onetbb_macos.sh": {("macos-arm64", g, u) for g, u in
+                                                    (("base", "cpu"), ("base", "oidn"), ("usd-py312", "usd"), ("usd-nopy", "usd"),
+                                                     ("openvdb", "openvdb"), ("usd-fileformats", "plugins"))},
             "scripts/unix/build_mdl_sdk.sh": linux("mdl/mdl") | {("macos-arm64", "mdl", "mdl")},
-            "scripts/windows/deps.psm1": {("windows-x86_64", g, u) for g, u in
-                                          (("base", "image"), ("base", "cpu"), ("usd-py312", "usd"), ("mdl", "mdl"))},
+            "scripts/openvdb_check/main.cpp": everywhere("openvdb/openvdb"),
+            "scripts/windows/fetch_python_windows.ps1": {("windows-x86_64", "usd-py312", "python"), ("windows-x86_64", "usd-py312", "usd")},
+            "scripts/windows/deps.psm1": {k for k in all_keys(pins, build.REPO) if k[0] == "windows-x86_64"},
             "ci/msvc_env.ps1": {k for k in all_keys(pins, build.REPO) if k[0] == "windows-x86_64"},
             "deps_lib/steps.py": None,  # everything
         }
@@ -271,7 +280,11 @@ class RetryTest(unittest.TestCase):
 
     def test_todo_group_is_reported(self):
         with self.assertRaises(NotImplementedError):
-            build.recipes.raw_steps("macos-arm64", "usd-nopy")
+            build.recipes.raw_steps("windows-x86_64", "usd-fileformats")
+
+    def test_cache_plan_refuses_a_group_on_another_than_base(self):
+        with self.assertRaises(ValueError):
+            build.recipes.cache_plan(build.pinlib.load_pins(), "linux-x86_64", "usd-fileformats", build.REPO)
 
 
 if __name__ == "__main__":

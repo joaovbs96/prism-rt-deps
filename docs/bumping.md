@@ -70,8 +70,8 @@ The release title lists the headline versions (`python package.py title`).
    its tests against the new prefix and compare outputs with the previous stack, then commit the
    submodule pointer and the lock together.
 4. To try a candidate before it is tagged, check out its commit in the submodule and use
-   `fetch_deps.py --run <CI run id>` (needs the `gh` CLI): it takes the run's `release-candidate`
-   artifact. Do not merge such a change until the submodule points at a published tag.
+   `fetch_deps.py --run <CI run id>` (needs the `gh` CLI): it downloads the run's archives for your
+   platform and assembles them as the release does. Do not merge such a change until the submodule points at a published tag.
 
 ## Verifying a release
 

@@ -57,8 +57,8 @@ A consumer asks for a profile; a profile is a list of groups.
 
 | Profile | Groups |
 |---|---|
-| `full` | `base`, `usd-py312`, `mdl`, `tools` |
-| `wheel` | `base`, `usd-nopy`, `mdl`, `tools` |
+| `full` | `base`, `usd-py312`, `mdl`, `tools`, `openvdb` |
+| `wheel` | `base`, `usd-nopy`, `mdl`, `tools`, `openvdb` |
 | `usd-plugins` | `base`, `usd-nopy` |
 
 Besides the groups a release carries `*-symbols` archives (debug symbols), `sources` (every upstream
@@ -74,11 +74,10 @@ names are `prism-rt-deps-stack-<N>-<platform>-<group>.tar.xz`.
 | `linux-x86_64` | `manylinux_2_28` image (pinned by digest), gcc-toolset | glibc 2.28, libstdc++ of the same or a newer GCC, same C++ ABI |
 | `macos-arm64` | `macos-26` hosted runner | macOS 14.0 deployment target |
 
-There is no macOS x86_64, Windows ARM64 or Linux aarch64 build. On macOS and Windows the `usd-nopy`
-group has no recipe yet, so the `wheel` and `usd-plugins` profiles are published for Linux only
-(`pins.json` `unavailable_groups`). `usd-fileformats` and `openvdb` have macOS and Linux recipes and are in no profile yet. The Windows MSVC floor is the same toolset or newer because the C++
-ABI of the DLLs must match. The manifest records the exact compiler,
-SDK, CMake and runner image of every release.
+There is no macOS x86_64, Windows ARM64 or Linux aarch64 build. `usd-fileformats` has macOS and Linux
+recipes (`pins.json` `unavailable_groups`), is in no profile and is not built by CI yet. The Windows
+MSVC floor is the same toolset or newer because the C++ ABI of the DLLs must match. The manifest
+records the exact compiler, SDK, CMake and runner image of every release.
 
 ## Building
 

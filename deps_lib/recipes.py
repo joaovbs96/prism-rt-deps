@@ -2,7 +2,6 @@
 under the build root, and the packages the group ships.
 
 Steps are argument lists with placeholders, expanded by deps_lib/steps.py right before each step runs.
-A step may be marked "needs_python" (the usd-py312 builds on Windows and macOS read python from PATH).
 
 Units split a group's steps for the CI caches: each unit takes the next "steps" steps and leaves its
 "outputs" (patterns under the build root, or under {work}); it is cached under a key of its own, made
@@ -11,7 +10,8 @@ the units it "links" ("<unit>" in the same group, "<group>/<unit>" in another). 
 read only to find a linked unit (oneTBB's version in the OpenUSD build) come in through that link.
 
 The Linux steps follow the manylinux build chain; the macOS and Windows steps follow the CI jobs of the
-scripts' origin. Entries with "todo" have no script yet.
+scripts' origin. Entries with "todo" have no script yet. "package" holds changes to the staged tree:
+files of the components to "drop" and files to "copy" to a second place.
 """
 from __future__ import annotations
 
@@ -141,7 +141,18 @@ RECIPES: dict[str, dict[str, dict]] = {
                  "pins": ["openusd", "materialx", "opensubdiv"], "links": ["python", "base/cpu", "base/image"]},
             ],
         },
-        "usd-nopy": {"todo": "build_usd_stack_macos.sh has no option for OpenUSD without Python, GL and usdview"},
+        "usd-nopy": {
+            "steps": [
+                ["bash", "{scripts}/build_usd_stack_macos.sh", "--no-python", "--source-dir", "{work}/usd-nopy",
+                 "--prefix", "{root}/usd-nopy", "--tbb-root", "{glob:onetbb-*}", "--ocio-root", "{glob:image-deps-*}",
+                 "--jobs", "{jobs}"],
+            ],
+            "components": ["usd-nopy/osd", "usd-nopy/mtlx", "usd-nopy/usd"],
+            "units": [
+                {"name": "usd", "steps": 1, "outputs": ["usd-nopy/osd", "usd-nopy/mtlx", "usd-nopy/usd"],
+                 "pins": ["openusd", "materialx", "opensubdiv"], "links": ["base/cpu", "base/image"]},
+            ],
+        },
         "mdl": {
             "steps": [
                 ["bash", "{scripts}/build_clang_macos.sh", "{work}/clang", "{work}/tools", "{jobs}"],
@@ -194,6 +205,10 @@ RECIPES: dict[str, dict[str, dict]] = {
                       "-Prefix", "{root}/oidn-{pin:oidn.version}", "-Jobs", "{jobs}"],
             ],
             "components": ["image-deps-*", "prebuilt/tbb/oneapi-tbb-*", "prebuilt/embree", "oidn-*"],
+            # bin/ holds the stack's oneTBB runtime, not the older one Embree's archive carries
+            "package": {"drop": ["bin/tbb*.dll"],
+                        "copy": {"redist/intel64/vc14/tbb12.dll": "bin/tbb12.dll",
+                                 "redist/intel64/vc14/tbbmalloc.dll": "bin/tbbmalloc.dll"}},
             "units": [
                 {"name": "image", "steps": 1, "outputs": ["image-deps-*"], "pins": ["image_deps"]},
                 {"name": "cpu", "steps": 2, "outputs": ["prebuilt/tbb/oneapi-tbb-*", "prebuilt/embree", "oidn-*"],
@@ -201,16 +216,35 @@ RECIPES: dict[str, dict[str, dict]] = {
             ],
         },
         "usd-py312": {
-            "steps": [PS + ["{scripts}/build_usd_stack.ps1", "-Prefix", "{root}/usd-stack", "-TbbRoot", "{glob:prebuilt/tbb/oneapi-tbb-*}",
-                            "-OcioRoot", "{glob:image-deps-*}", "-SourceDir", "{work}/usd", "-Jobs", "{jobs}", "-KeepPdb"]],
-            "needs_python": True,
-            "components": ["usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
+            "steps": [
+                PS + ["{scripts}/fetch_python_windows.ps1", "-WorkDir", "{work}/python", "-Root", "{root}"],
+                {"argv": ["{glob:python-*/python/python.exe}", "-m", "pip", "install", "--disable-pip-version-check",
+                          "--target", "{root}/usdview-modules", "{pip_requirements}"],
+                 "env": {"PYTHONDONTWRITEBYTECODE": "1"}},
+                PS + ["{scripts}/build_usd_stack.ps1", "-Prefix", "{root}/usd-stack", "-TbbRoot", "{glob:prebuilt/tbb/oneapi-tbb-*}",
+                      "-OcioRoot", "{glob:image-deps-*}", "-PythonRoot", "{glob:python-*/python}",
+                      "-PythonModules", "{root}/usdview-modules", "-SourceDir", "{work}/usd", "-Jobs", "{jobs}", "-KeepPdb"],
+            ],
+            "components": ["python-*", "usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
             "units": [
+                # usdview-modules holds the pip modules the OpenUSD build imports; it is not shipped
+                {"name": "python", "steps": 2, "outputs": ["python-*", "usdview-modules"], "pins": ["python"]},
                 {"name": "usd", "steps": 1, "outputs": ["usd-stack/osd", "usd-stack/mtlx", "usd-stack/usd"],
-                 "pins": ["openusd", "materialx", "opensubdiv", "python"], "links": ["base/image", "base/cpu"]},
+                 "pins": ["openusd", "materialx", "opensubdiv"], "links": ["python", "base/image", "base/cpu"]},
             ],
         },
-        "usd-nopy": {"todo": "build_usd_stack.ps1 has no option for OpenUSD without Python, Storm and usdview"},
+        "usd-nopy": {
+            "steps": [
+                PS + ["{scripts}/build_usd_stack.ps1", "-NoGpu", "-NoPython", "-Prefix", "{root}/usd-nopy",
+                      "-TbbRoot", "{glob:prebuilt/tbb/oneapi-tbb-*}", "-OcioRoot", "{glob:image-deps-*}",
+                      "-SourceDir", "{work}/usd-nopy", "-Jobs", "{jobs}", "-KeepPdb"],
+            ],
+            "components": ["usd-nopy/osd", "usd-nopy/mtlx", "usd-nopy/usd"],
+            "units": [
+                {"name": "usd", "steps": 1, "outputs": ["usd-nopy/osd", "usd-nopy/mtlx", "usd-nopy/usd"],
+                 "pins": ["openusd", "materialx", "opensubdiv"], "links": ["base/image", "base/cpu"]},
+            ],
+        },
         "mdl": {
             "steps": [PS + ["{scripts}/build_mdl_sdk.ps1", "-Prefix", "{root}/mdl", "-WorkDir", "{work}/mdl",
                             "-ImageDepsPrefix", "{glob:image-deps-*}", "-Jobs", "{jobs}"]],
@@ -221,7 +255,16 @@ RECIPES: dict[str, dict[str, dict]] = {
         },
         "tools": {"steps": [], "components": [], "units": []},
         "usd-fileformats": {"todo": "no Windows script for the file format plugins yet"},
-        "openvdb": {"todo": "no Windows script for OpenVDB yet"},
+        "openvdb": {
+            "steps": [
+                PS + ["{scripts}/build_openvdb_windows.ps1", "-WorkDir", "{work}/openvdb", "-Root", "{root}",
+                      "-TbbRoot", "{glob:prebuilt/tbb/oneapi-tbb-*}", "-ImageDepsPrefix", "{glob:image-deps-*}", "-Jobs", "{jobs}"],
+            ],
+            "components": ["openvdb-*"],
+            "units": [
+                {"name": "openvdb", "steps": 1, "outputs": ["openvdb-*"], "pins": ["openvdb"], "links": ["base/image", "base/cpu"]},
+            ],
+        },
     },
 }
 
@@ -245,9 +288,9 @@ def group_packages(pins: dict, platform: str, group: str) -> list[dict]:
         if group == "usd-py312":
             if platform.startswith("linux"):
                 out.append({"name": "cpython", "version": pins["python"]["linux_package"]["cpython"]["version"]})
-            elif platform.startswith("macos"):
-                out.append({"name": "cpython", "version": pins["python"]["macos_package"]["cpython"]})
-            # Windows packages use the Python of the machine and ship none.
+            else:
+                package = "macos_package" if platform.startswith("macos") else "windows_package"
+                out.append({"name": "cpython", "version": pins["python"][package]["cpython"]})
             if platform.startswith("linux"):
                 # linked statically into CPython's extension modules
                 out += [{"name": lib["name"], "version": lib["version"]}
@@ -310,6 +353,8 @@ BUILD_CODE = ["deps_lib/steps.py"]
 PLATFORM_BUILD_CODE = {"windows-x86_64": ["ci/msvc_env.ps1"]}  # the compiler environment of every step
 # Files the build scripts call or import; part of a key when a script (or a helper it uses) names them.
 SCRIPT_HELPERS = ["scripts/pin_commit.py", "scripts/windows/deps.psm1"]
+# Projects the build scripts configure: every file is part of a key when a script names the folder.
+SCRIPT_PROJECTS = ["scripts/openvdb_check"]
 # Slots of .github/actions/build-group: units per group, and base units a later group restores.
 MAX_UNITS = 4
 MAX_BASE_UNITS = 3
@@ -364,9 +409,13 @@ def script_files(platform: str, group: str, repo: Path, unit: str | None = None)
                 if arg.startswith(placeholder):
                     scripts.append(folder + arg[len(placeholder):])
     found = list(dict.fromkeys(scripts))
+    projects: set[str] = set()
     for rel in found:  # grows while helpers are found
         text = (repo / rel).read_text(encoding="utf-8", errors="replace")
         found += [h for h in SCRIPT_HELPERS if h not in found and Path(h).name in text]
+        found += [f.relative_to(repo).as_posix() for p in SCRIPT_PROJECTS if p not in projects and Path(p).name in text
+                  for f in sorted((repo / p).iterdir())]
+        projects |= {p for p in SCRIPT_PROJECTS if Path(p).name in text}
     return sorted(found)
 
 
@@ -384,7 +433,7 @@ def unit_hash(pins: dict, platform: str, group: str, name: str, repo: Path) -> s
     h.update(json.dumps({p: _pin_value(pins, p) for p in unit["pins"]}, sort_keys=True).encode())
     floors = {k: v for k, v in pins["platforms"][platform].items() if k != "unavailable_groups"}
     h.update(json.dumps(_strip_comments(floors), sort_keys=True).encode())
-    flags = {k: v for k, v in RECIPES[platform][group].items() if k not in ("steps", "components", "units")}
+    flags = {k: v for k, v in RECIPES[platform][group].items() if k not in ("steps", "components", "units", "package")}
     h.update(json.dumps({"unit": unit, "steps": unit_steps(platform, group, name), "flags": flags},
                         sort_keys=True).encode())
     for rel in [*BUILD_CODE, *PLATFORM_BUILD_CODE.get(platform, []), *script_files(platform, group, repo, name)]:
@@ -411,6 +460,9 @@ def unit_paths(platform: str, group: str, name: str) -> list[str]:
 def cache_plan(pins: dict, platform: str, group: str, repo: Path) -> dict:
     """The CI cache entries of a group, in build order, and those of the base units it builds on (the
     build root its steps and its packaging read)."""
+    if set(pins["groups"][group]["links"]) - {"base"}:
+        raise ValueError(f"{platform}/{group}: the build-group action restores the base group only")
+
     def entries(g):
         return [{"name": u["name"], "key": unit_key(pins, platform, g, u["name"], repo),
                  "paths": unit_paths(platform, g, u["name"])} for u in units(platform, g)]

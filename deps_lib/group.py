@@ -37,13 +37,15 @@ def package_group(pins: dict, platform: str, group: str, components: list[Path],
     staging = out_dir / f".stage-{platform}-{group}"
     if staging.exists():
         remove_tree(staging)
-    files = stage.merge_components(components, staging, exclude=spec.get("exclude"))
+    changes = recipes.RECIPES[platform][group].get("package", {})
+    files = stage.merge_components(components, staging, exclude=[*spec.get("exclude", []), *changes.get("drop", [])])
+    for source, target in changes.get("copy", {}).items():
+        files.append(stage.copy_file(staging, source, target))
+    files.sort()
     token = pins["prefix_token"]
     prefixes = [*components, *[c for c in recipes.stack_components(platform, root) if c not in components]]
     roots = [str(c) for c in prefixes] + [str(root)] + [str(w) for w in work_dirs]
-    # Windows packages ship no Python; the build's one maps to the prefix's python folder, as on the other platforms.
-    python_root = {str(Path(sys.executable).parent): "python"} if platform.startswith("windows") and group == "usd-py312" else None
-    fixups = relocate.to_token(staging, files, roots, token, python_root)
+    fixups = relocate.to_token(staging, files, roots, token)
     problems: list[str] = []
     if platform.startswith("linux"):
         runpaths, runpath_problems = elf.relative_runpaths(staging, files, prefixes)

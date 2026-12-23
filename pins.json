@@ -10,9 +10,7 @@
       "msvc_toolset": "v143",
       "symbols": "pdb",
       "unavailable_groups": [
-        "usd-nopy",
-        "usd-fileformats",
-        "openvdb"
+        "usd-fileformats"
       ]
     },
     "linux-x86_64": {
@@ -27,9 +25,7 @@
       "deployment_target": "14.0",
       "xcode": "26.6",
       "symbols": "dsym",
-      "unavailable_groups": [
-        "usd-nopy"
-      ]
+      "unavailable_groups": []
     },
     "_comment": "unavailable_groups: groups with no build recipe on that platform yet; the profiles that contain them are not published for it."
   },
@@ -97,13 +93,15 @@
       "base",
       "usd-py312",
       "mdl",
-      "tools"
+      "tools",
+      "openvdb"
     ],
     "wheel": [
       "base",
       "usd-nopy",
       "mdl",
-      "tools"
+      "tools",
+      "openvdb"
     ],
     "usd-plugins": [
       "base",
@@ -286,6 +284,13 @@
       "archive": "cpython-3.12.16+20261211-aarch64-apple-darwin-install_only.tar.gz",
       "sha256": "d23c2f686408b109ed02e3ad3aa23cbd7dcc2da2cc98b52a7992f1b368a74d97"
     },
+    "windows_package": {
+      "_comment": "The relocatable Python of the Windows usdview stack (scripts/windows/fetch_python_windows.ps1), from the same release as macos_package.",
+      "release": "20261211",
+      "cpython": "3.12.16",
+      "archive": "cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only.tar.gz",
+      "sha256": "f9dad5bbd14035202bf9598e2032ac15d3036b6ab3e1acaaa13d3f9986168b82"
+    },
     "_comment": "Build inputs only: the CPython of the usd-py312 group and the pip modules OpenUSD's usdview needs at build time. The modules are not shipped (group usd-py312 excludes them)."
   },
   "dxc": {
@@ -302,7 +307,7 @@
     "source_sha512": "0c1fe48e73060df131658b18558e748ab5a64acdc0461f60b8d2af7c9b6043e2780abfd9ad844517149576b37a7ad7022b7aa1bc82fbcdcab7fee933e4f7940d"
   },
   "openvdb": {
-    "_comment": "Stock AcademySoftwareFoundation OpenVDB: the shared core library and the NanoVDB headers, built from the source archive of tag (source_sha512, commit the tag's) by scripts/macos/build_openvdb_macos.sh and scripts/linux/build_openvdb_linux.sh against base's oneTBB, zlib and Zstd. It compiles its own reduced Blosc and LZ4 and its own half type, so it needs no Blosc or Imath.",
+    "_comment": "Stock AcademySoftwareFoundation OpenVDB: the shared core library and the NanoVDB headers, built from the source archive of tag (source_sha512, commit the tag's) by scripts/<os>/build_openvdb_<os> against base's oneTBB, zlib and Zstd. It compiles its own reduced Blosc and LZ4 and its own half type, so it needs no Blosc or Imath.",
     "version": "14.0.0",
     "tag": "v14.0.0",
     "repository": "AcademySoftwareFoundation/openvdb",

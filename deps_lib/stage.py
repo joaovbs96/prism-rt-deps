@@ -37,3 +37,13 @@ def merge_components(components: list[Path | str], staging: Path | str, exclude:
                     shutil.copy2(src, dst)
                 added.append(rel)
     return sorted(added)
+
+
+def copy_file(staging: Path | str, source: str, target: str) -> str:
+    """Copies one staged file to a second prefix-relative path, which must be free."""
+    src, dst = Path(staging) / source, Path(staging) / target
+    if dst.exists():
+        raise FileExistsError(f"{target} exists")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    return target

@@ -10,7 +10,7 @@ def _spdx_id(name: str) -> str:
 
 def make_sbom(pins: dict, manifest: dict, created: str) -> dict:
     """`created` is an RFC 3339 UTC time (the tag commit's time, so the file is reproducible)."""
-    from .pins import iter_sources
+    from .pins import shipped_sources
     stack = manifest["stack"]
     groups_of: dict[str, set[str]] = {}
     for platform, info in manifest["platforms"].items():
@@ -19,7 +19,8 @@ def make_sbom(pins: dict, manifest: dict, created: str) -> dict:
                 groups_of.setdefault(entry.split(" ")[0].lower(), set()).add(f"{platform}/{group}")
     packages = []
     relationships = []
-    for s in iter_sources(pins):
+    shipped = {g for info in manifest["platforms"].values() for g in info["assets"]}
+    for s in shipped_sources(pins, shipped):
         if s["kind"] == "build-input":
             continue
         entry = {

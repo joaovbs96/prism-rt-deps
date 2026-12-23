@@ -51,13 +51,15 @@ def collect(in_dir: Path, pins: dict) -> tuple[dict, dict]:
     return platforms, lists
 
 
-def mirror(pins: dict, platform_names: list[str], out_dir: Path, epoch: int, log=print) -> dict:
-    """Downloads every pinned upstream archive (hash-checked) into the sources / build-inputs assets."""
+def mirror(pins: dict, platforms: dict, out_dir: Path, epoch: int, log=print) -> dict:
+    """Downloads the pinned upstream archives of the shipped groups (hash-checked) into the sources /
+    build-inputs assets."""
+    shipped = {group for info in platforms.values() for group in info["assets"]}
     records: dict[str, dict] = {}
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         buckets: dict[str, list[tuple[str, Path]]] = {"sources": []}
-        for s in pinlib.iter_sources(pins):
+        for s in pinlib.shipped_sources(pins, shipped):
             if s["kind"] == "git":
                 continue  # cloned at a commit; see docs/bumping.md
             target = tmp / s["name"] / Path(s["url"].split("?")[0]).name
@@ -66,7 +68,7 @@ def mirror(pins: dict, platform_names: list[str], out_dir: Path, epoch: int, log
                 buckets["sources"].append((s["name"], target))
             else:
                 for platform in s["platforms"]:
-                    if platform in platform_names:
+                    if platform in platforms:
                         buckets.setdefault(f"build-inputs-{platform}", []).append((s["name"], target))
         for bucket, items in buckets.items():
             name = f"prism-rt-deps-stack-{pins['stack']}-{bucket}.tar.xz"
@@ -108,7 +110,7 @@ def cmd_release(args) -> int:
         raise SystemExit("\n".join(problems))
     extra = {}
     if args.mirror:
-        extra = mirror(pins, list(platforms), out_dir, args.epoch)
+        extra = mirror(pins, platforms, out_dir, args.epoch)
     doc = mf.build_manifest(pins, args.commit, platforms)
     if extra:
         doc["mirrors"] = extra
