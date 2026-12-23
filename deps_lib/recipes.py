@@ -205,8 +205,11 @@ RECIPES: dict[str, dict[str, dict]] = {
                       "-Prefix", "{root}/oidn-{pin:oidn.version}", "-Jobs", "{jobs}"],
             ],
             "components": ["image-deps-*", "prebuilt/tbb/oneapi-tbb-*", "prebuilt/embree", "oidn-*"],
-            # bin/ holds the stack's oneTBB runtime, not the older one Embree's archive carries
-            "package": {"drop": ["bin/tbb*.dll"],
+            # Embree's archive carries its tutorials, an older oneTBB and an older MSVC runtime, which a
+            # program that has bin/ on PATH would load; oneTBB's carries 32-bit and UWP builds
+            "package": {"drop": ["bin/tbb*.dll", "lib/tbb*.lib", "bin/msvcp140*.dll", "bin/vcruntime140*.dll",
+                                 "bin/concrt140.dll", "bin/embree_*", "bin/models/**", "src/**", "lib/ia32/**",
+                                 "redist/ia32/**", "lib/intel64/vc14_uwp/**", "redist/intel64/vc14_uwp/**"],
                         "copy": {"redist/intel64/vc14/tbb12.dll": "bin/tbb12.dll",
                                  "redist/intel64/vc14/tbbmalloc.dll": "bin/tbbmalloc.dll"}},
             "units": [

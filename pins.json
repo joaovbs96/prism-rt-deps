@@ -112,12 +112,13 @@
     "max_asset_bytes": 1992294400
   },
   "forbidden": {
-    "_comment": "Glob patterns (matched against prefix-relative paths, lower case) that must not appear in any group: proprietary or build-only components.",
+    "_comment": "Glob patterns (matched against prefix-relative paths, lower case) that must not appear in any group: proprietary or build-only components, and the MSVC runtime, which the consumer's own must not lose to.",
     "paths": [
       "**/libmetalirconverter*",
       "**/metalirconverter*",
       "**/nvcuda*",
       "**/vulkan-1.dll",
+      "bin/msvcp140*.dll",
       "**/libvulkan.so*",
       "include/boost/**",
       "**/bin/ispc*",
