@@ -20,9 +20,7 @@
       "glibc": "2.28",
       "platform_tag": "manylinux_2_28",
       "symbols": "debuglink",
-      "unavailable_groups": [
-        "usd-fileformats"
-      ]
+      "unavailable_groups": []
     },
     "macos-arm64": {
       "runner": "macos-26",
@@ -312,7 +310,7 @@
     "source_sha512": "d237d36f5dd361c2a8e8ce8c12bde9876e7519b1fada87a3c0424a52a1845a4ef0e0175f84e6c51eb8349ac2dc9b42cf870fa430e809572f8811134717ea6829"
   },
   "usd_fileformats": {
-    "_comment": "The glTF and OBJ OpenUSD file format plugins of joaovbs96/USD-Fileformat-plugins, a fork of adobe/USD-Fileformat-plugins, built from the GitHub archive of commit (source_sha512) by scripts/macos/build_usd_fileformats_macos.sh. version is the fork's version.json.",
+    "_comment": "The glTF and OBJ OpenUSD file format plugins of joaovbs96/USD-Fileformat-plugins, a fork of adobe/USD-Fileformat-plugins, built from the GitHub archive of commit (source_sha512) by scripts/macos/build_usd_fileformats_macos.sh and scripts/linux/build_usd_fileformats_linux.sh. version is the fork's version.json.",
     "version": "2026.12",
     "repository": "joaovbs96/USD-Fileformat-plugins",
     "commit": "46df892a7808481e62c0a27107422eba4bd2acac",

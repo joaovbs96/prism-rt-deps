@@ -84,7 +84,19 @@ RECIPES: dict[str, dict[str, dict]] = {
                 {"name": "dxc", "steps": 1, "outputs": ["dxc-vulkansdk-*"], "pins": ["dxc"]},
             ],
         },
-        "usd-fileformats": {"todo": "no Linux script for the file format plugins yet"},
+        "usd-fileformats": {
+            "steps": [
+                ["bash", "{scripts}/build_usd_fileformats_linux.sh", "--work-dir", "{work}/fileformats", "--root", "{root}",
+                 "--usd-root", "{glob:openusd-*}", "--opensubdiv-root", "{glob:opensubdiv-*}",
+                 "--materialx-root", "{glob:materialx-*}", "--image-deps-root", "{glob:image-deps-*}",
+                 "--tbb-root", "{glob:onetbb-*}", "--python-root", "{glob:python-*}", "--jobs", "{jobs}"],
+            ],
+            "components": ["usd-fileformats-*"],
+            "units": [
+                {"name": "plugins", "steps": 1, "outputs": ["usd-fileformats-*"], "pins": ["usd_fileformats"],
+                 "links": ["usd-py312/python", "usd-py312/osd-materialx", "usd-py312/usd", "base/image", "base/cpu"]},
+            ],
+        },
         "openvdb": {
             "steps": [
                 ["bash", "{scripts}/build_openvdb_linux.sh", "--work-dir", "{work}/openvdb", "--root", "{root}",
