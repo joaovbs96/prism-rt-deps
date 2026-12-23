@@ -37,6 +37,10 @@ in the merged prefix (`deps_lib/elf.py`, with patchelf). The build root itself i
 OpenUSD's `usdMtlx` library holds the MaterialX library folder of the build. A program that reads
 MaterialX through OpenUSD sets `PXR_MTLX_STDLIB_SEARCH_PATHS` to `<prefix>/libraries`.
 
+On Windows, programs that use the `full` profile's OpenUSD also need `<prefix>/python` on `PATH`. A
+Python that imports `pxr` sets `PXR_USD_WINDOWS_DLL_PATH` to `<prefix>/bin;<prefix>/lib`: without it
+OpenUSD searches every folder of `PATH` before System32, and an old MSVC runtime there breaks the import.
+
 NanoVDB's headers test `__cplusplus`: with MSVC, compile a C++20 project with `/Zc:__cplusplus`.
 
 `package.py verify` reads the `DT_NEEDED` entries of every Linux ELF file in the archives and fails

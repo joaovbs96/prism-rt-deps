@@ -72,10 +72,15 @@ if(CONSUMER_USD_IMAGING)
   endforeach()
   add_test(NAME consumer_python COMMAND "${Python3_EXECUTABLE}" -c "from pxr import Usd")
   set_tests_properties(consumer_python PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_PREFIX_PATH}/lib/python")
+  if(WIN32)
+    # Without it OpenUSD searches all of PATH before System32, and may load an old MSVC runtime from there.
+    set_property(TEST consumer_python APPEND PROPERTY
+      ENVIRONMENT "PXR_USD_WINDOWS_DLL_PATH=${CMAKE_PREFIX_PATH}/bin\\;${CMAKE_PREFIX_PATH}/lib")
+  endif()
   list(APPEND _tests consumer_python)
 endif()
 if(WIN32)
-  # Windows finds DLLs through PATH: bin, and lib for OpenUSD's.
+  # Windows finds DLLs through PATH: bin, lib for OpenUSD's, and python for the one its bindings link.
   set_tests_properties(${_tests} PROPERTIES ENVIRONMENT_MODIFICATION
-    "PATH=path_list_prepend:${CMAKE_PREFIX_PATH}/lib;PATH=path_list_prepend:${CMAKE_PREFIX_PATH}/bin")
+    "PATH=path_list_prepend:${CMAKE_PREFIX_PATH}/python;PATH=path_list_prepend:${CMAKE_PREFIX_PATH}/lib;PATH=path_list_prepend:${CMAKE_PREFIX_PATH}/bin")
 endif()
