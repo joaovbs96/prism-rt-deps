@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Checks an extracted prefix: the prefix token is gone, no build-machine path is left in text files,
-no forbidden component is present, load paths are relocatable (readelf/otool when available).
+no forbidden component is present, load paths are relocatable (readelf/otool when available), every library
+inside the Python has its licence text.
 
   python tests/consumer/check_prefix.py <prefix>
 
@@ -39,6 +40,7 @@ def main() -> int:
     problems += scan.forbidden_files(files, pins["forbidden"]["paths"])
     problems += scan.elf_rpath_problems(prefix, files)
     problems += scan.macho_install_name_problems(prefix, files)
+    problems += scan.python_licence_problems(prefix, files)
     for message in problems:
         print(message, file=sys.stderr)
     print(f"{prefix}: {len(files)} files, {len(problems)} problem(s)")

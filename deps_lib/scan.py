@@ -64,6 +64,46 @@ def missing_licences(files: list[str], packages: list[str]) -> list[str]:
     return [p for p in packages if p.lower() not in have]
 
 
+# The interpreter's own binaries: the library, the programs and the extension modules.
+PYTHON_BINARIES = ["python/*.exe", "python/*.dll", "python/DLLs/*", "bin/python3*", "lib/libpython3*",
+                   "lib/python3.*/lib-dynload/*"]
+# The libraries a Python build may hold: a text only their code has, and one of their licence.
+PYTHON_LIBRARIES = {
+    "openssl": (rb"OpenSSL \d+\.\d+\.\d+|SSL_CTX_new", rb"Apache License\s+Version 2\.0"),
+    "libffi": (rb"ffi_prep_cif", rb"libffi - Copyright"),
+    "bzip2": (rb"bzip2/libbzip2", rb"Julian R? ?Seward"),
+    "xz": (rb"liblzma", rb"XZ Utils"),
+    "sqlite": (rb"SQLite format 3", rb"SQLite"),
+    "zlib": (rb"incorrect header check", rb"Jean-loup Gailly"),
+    "expat": (rb"expat_\d", rb"Thai Open Source Software Center"),
+    "mpdecimal": (rb"libmpdec", rb"Stefan Krah"),
+    "libuuid": (rb"uuid_generate_random", rb"Theodore Ts'o"),
+}
+
+
+def python_licence_problems(prefix: Path | str, files: list[str]) -> list[str]:
+    """Libraries inside the prefix's Python without a licence text: one of the library's own in
+    share/licenses/<library>/ or among CPython's. An unknown DLL beside the modules counts too."""
+    prefix = Path(prefix)
+    texts = b"\n".join((prefix / f).read_bytes() for f in files if f.startswith("share/licenses/cpython/"))
+    found: dict[str, str] = {}
+    problems = []
+    for rel in files:
+        if not matches(rel, PYTHON_BINARIES) or (prefix / rel).is_symlink():
+            continue
+        data = (prefix / rel).read_bytes()
+        inside = [name for name, (code, _) in PYTHON_LIBRARIES.items() if re.search(code, data)]
+        for name in inside:
+            found.setdefault(name, rel)
+        if not inside and re.fullmatch(r"python/DLLs/[^/]+\.dll", rel):
+            problems.append(f"{rel}: a library scan.PYTHON_LIBRARIES does not know")
+    for name, rel in sorted(found.items()):
+        own = any(f.startswith(f"share/licenses/{name}/") for f in files)
+        if not own and not re.search(PYTHON_LIBRARIES[name][1], texts):
+            problems.append(f"{rel}: no licence text for {name} in share/licenses/cpython")
+    return problems
+
+
 def elf_rpath_problems(prefix: Path | str, files: list[str]) -> list[str]:
     """RUNPATH/RPATH entries of ELF files that are not $ORIGIN based (needs readelf; skipped without it)."""
     readelf = shutil.which("readelf")
