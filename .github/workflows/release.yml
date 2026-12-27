@@ -114,8 +114,8 @@ jobs:
         env:
           COMMIT: ${{ needs.verify-tag.outputs.commit }}
         run: |
-          python package.py release --in candidate --out release --commit "$COMMIT" \
-            --created "$(git log -1 --format=%cI)" --mirror
+          created=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd) # SPDX takes UTC only
+          python package.py release --in candidate --out release --commit "$COMMIT" --created "$created" --mirror
           python package.py verify --dir release
           echo "title=$(python package.py title)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
