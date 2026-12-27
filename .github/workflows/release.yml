@@ -48,10 +48,16 @@ jobs:
           verified=$(gh api "repos/$REPO/git/tags/$sha" --jq '.verification.verified')
           [ "$verified" = true ] || { echo "the tag signature is not verified by GitHub"; exit 1; }
           # Only the listed maintainers may tag: the tagger's login must be in .github/TAGGERS.
-          tagger=$(gh api "repos/$REPO/git/tags/$sha" --jq '.tagger.email')
-          login=$(gh api "search/users?q=$tagger+in:email" --jq '.items[0].login' 2>/dev/null || true)
-          if [ -z "$login" ]; then login=$(gh api "repos/$REPO/commits/$commit" --jq '.committer.login // empty'); fi
-          grep -qxi "$login" .github/TAGGERS || { echo "tagger '$login' is not listed in .github/TAGGERS"; exit 1; }
+          # shellcheck disable=SC2016  # the query's own variables
+          login=$(gh api graphql -f owner="${REPO%/*}" -f name="${REPO#*/}" -f ref="refs/tags/$TAG" -f query='
+            query($owner: String!, $name: String!, $ref: String!) {
+              repository(owner: $owner, name: $name) {
+                ref(qualifiedName: $ref) { target { ... on Tag { tagger { user { login } } } } }
+              }
+            }' --jq '.data.repository.ref.target.tagger.user.login // empty')
+          if [ -z "$login" ] || ! grep -qxiF "$login" .github/TAGGERS; then
+            echo "tagger '$login' is not listed in .github/TAGGERS"; exit 1
+          fi
           # The latest green CI run on main for this commit, with every platform artifact kept (14 days).
           runs="repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$commit&branch=main&status=success&per_page=100"
           main='[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch" or .event == "schedule")]'
