@@ -207,6 +207,7 @@ jobs:
     environment: release
     permissions:
       contents: write
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -225,7 +226,6 @@ jobs:
           # The by-tag endpoints do not return drafts: find the draft by id and fetch each asset by id.
           id=$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -n 1)
           [ -n "$id" ] || { echo "no draft release for $TAG"; exit 1; }
-          echo "RELEASE_ID=$id" >> "$GITHUB_ENV"
           gh api "repos/$REPO/releases/$id/assets" --paginate --jq '.[] | "\(.id) \(.name)"' | while read -r asset name; do
             gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$asset" > "draft/$name"
           done
@@ -234,4 +234,4 @@ jobs:
           for file in draft/*; do
             gh attestation verify "$file" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml"
           done
-          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" -F draft=false > /dev/null
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false > /dev/null
