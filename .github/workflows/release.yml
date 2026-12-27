@@ -72,6 +72,8 @@ jobs:
       contents: read
       actions: read # the artifacts of the CI run
       attestations: read
+    outputs:
+      title: ${{ steps.release.outputs.title }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,13 +104,14 @@ jobs:
             mv "$dir" "candidate/${dir#candidate/platform-}"
           done
       - name: Manifest, sums, SBOM, mirrored sources
+        id: release
         env:
           COMMIT: ${{ needs.verify-tag.outputs.commit }}
         run: |
           python package.py release --in candidate --out release --commit "$COMMIT" \
             --created "$(git log -1 --format=%cI)" --mirror
           python package.py verify --dir release
-          python package.py title > release/TITLE
+          echo "title=$(python package.py title)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate
@@ -161,7 +164,7 @@ jobs:
           done
 
   draft:
-    needs: [verify-tag, test]
+    needs: [verify-tag, assemble, test]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -189,11 +192,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
+          TITLE: ${{ needs.assemble.outputs.title }}
         run: |
           set -euo pipefail
-          title=$(cat release/TITLE)
-          rm release/TITLE
-          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "$title" \
+          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "$TITLE" \
             --notes "Dependency stack $TAG. See manifest.json for the contents of every asset and docs/bumping.md for how to adopt it." \
             release/*
 
