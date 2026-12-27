@@ -48,10 +48,16 @@ jobs:
           verified=$(gh api "repos/$REPO/git/tags/$sha" --jq '.verification.verified')
           [ "$verified" = true ] || { echo "the tag signature is not verified by GitHub"; exit 1; }
           # Only the listed maintainers may tag: the tagger's login must be in .github/TAGGERS.
-          tagger=$(gh api "repos/$REPO/git/tags/$sha" --jq '.tagger.email')
-          login=$(gh api "search/users?q=$tagger+in:email" --jq '.items[0].login' 2>/dev/null || true)
-          if [ -z "$login" ]; then login=$(gh api "repos/$REPO/commits/$commit" --jq '.committer.login // empty'); fi
-          grep -qxi "$login" .github/TAGGERS || { echo "tagger '$login' is not listed in .github/TAGGERS"; exit 1; }
+          # shellcheck disable=SC2016  # the query's own variables
+          login=$(gh api graphql -f owner="${REPO%/*}" -f name="${REPO#*/}" -f ref="refs/tags/$TAG" -f query='
+            query($owner: String!, $name: String!, $ref: String!) {
+              repository(owner: $owner, name: $name) {
+                ref(qualifiedName: $ref) { target { ... on Tag { tagger { user { login } } } } }
+              }
+            }' --jq '.data.repository.ref.target.tagger.user.login // empty')
+          if [ -z "$login" ] || ! grep -qxiF "$login" .github/TAGGERS; then
+            echo "tagger '$login' is not listed in .github/TAGGERS"; exit 1
+          fi
           # The latest green CI run on main for this commit, with every platform artifact kept (14 days).
           runs="repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$commit&branch=main&status=success&per_page=100"
           main='[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch" or .event == "schedule")]'
@@ -72,6 +78,8 @@ jobs:
       contents: read
       actions: read # the artifacts of the CI run
       attestations: read
+    outputs:
+      title: ${{ steps.release.outputs.title }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,13 +110,14 @@ jobs:
             mv "$dir" "candidate/${dir#candidate/platform-}"
           done
       - name: Manifest, sums, SBOM, mirrored sources
+        id: release
         env:
           COMMIT: ${{ needs.verify-tag.outputs.commit }}
         run: |
-          python package.py release --in candidate --out release --commit "$COMMIT" \
-            --created "$(git log -1 --format=%cI)" --mirror
+          created=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd) # SPDX takes UTC only
+          python package.py release --in candidate --out release --commit "$COMMIT" --created "$created" --mirror
           python package.py verify --dir release
-          python package.py title > release/TITLE
+          echo "title=$(python package.py title)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate
@@ -161,7 +170,7 @@ jobs:
           done
 
   draft:
-    needs: [verify-tag, test]
+    needs: [verify-tag, assemble, test]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -189,11 +198,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
+          TITLE: ${{ needs.assemble.outputs.title }}
         run: |
           set -euo pipefail
-          title=$(cat release/TITLE)
-          rm release/TITLE
-          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "$title" \
+          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "$TITLE" \
             --notes "Dependency stack $TAG. See manifest.json for the contents of every asset and docs/bumping.md for how to adopt it." \
             release/*
 
@@ -205,6 +213,7 @@ jobs:
     environment: release
     permissions:
       contents: write
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -223,7 +232,6 @@ jobs:
           # The by-tag endpoints do not return drafts: find the draft by id and fetch each asset by id.
           id=$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -n 1)
           [ -n "$id" ] || { echo "no draft release for $TAG"; exit 1; }
-          echo "RELEASE_ID=$id" >> "$GITHUB_ENV"
           gh api "repos/$REPO/releases/$id/assets" --paginate --jq '.[] | "\(.id) \(.name)"' | while read -r asset name; do
             gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$asset" > "draft/$name"
           done
@@ -232,4 +240,4 @@ jobs:
           for file in draft/*; do
             gh attestation verify "$file" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml"
           done
-          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" -F draft=false > /dev/null
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false > /dev/null
