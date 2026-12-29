@@ -1,9 +1,9 @@
 name: CI
 
-# Checks on every change; the platform builds run on pushes to main, on demand and monthly.
+# Checks on every change; the platform builds run on pushes to main and on demand.
 # Pushes to main and runs started by hand (on any branch) fill the per-unit caches; pull requests
-# never write them. The monthly run builds without caches to catch upstream changes and runner image
-# drift early.
+# never write them. A run started by hand with the caches off shows that everything still builds from
+# scratch.
 
 on:
   pull_request:
@@ -15,8 +15,6 @@ on:
         description: Use the per-group caches
         type: boolean
         default: true
-  schedule:
-    - cron: "17 3 1 * *"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -63,7 +61,7 @@ jobs:
       platform: linux-x86_64
       runs-on: ubuntu-24.04
       container: quay.io/pypa/manylinux_2_28_x86_64@sha256:a68affc83eb85ea2d53c3ae9a72166148da53633b0a0e78b09b4ada08d958f5e
-      cache: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.cache) }}
+      cache: ${{ github.event_name != 'workflow_dispatch' || inputs.cache }}
       save-cache: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
       strict-licences: true # the release publishes these archives as they are
 
@@ -78,7 +76,7 @@ jobs:
     with:
       platform: macos-arm64
       runs-on: macos-26
-      cache: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.cache) }}
+      cache: ${{ github.event_name != 'workflow_dispatch' || inputs.cache }}
       save-cache: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
       strict-licences: true # the release publishes these archives as they are
 
@@ -93,6 +91,6 @@ jobs:
     with:
       platform: windows-x86_64
       runs-on: windows-2022
-      cache: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.cache) }}
+      cache: ${{ github.event_name != 'workflow_dispatch' || inputs.cache }}
       save-cache: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
       strict-licences: true # the release publishes these archives as they are

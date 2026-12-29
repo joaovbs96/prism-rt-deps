@@ -2,7 +2,7 @@ name: Release
 
 # On a signed stack-<N> tag: promotes the attested archives of the CI run on main for the tagged
 # commit (no build here), tests them, attests and drafts the release. Publishing needs the `release`
-# environment's approval; a published release is immutable. The monthly cold CI run guards drift.
+# environment's approval; a published release is immutable.
 
 on:
   push:
@@ -60,7 +60,7 @@ jobs:
           fi
           # The latest green CI run on main for this commit, with every platform artifact kept (14 days).
           runs="repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$commit&branch=main&status=success&per_page=100"
-          main='[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch" or .event == "schedule")]'
+          main='[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")]'
           run=$(gh api "$runs" --jq "$main | max_by(.run_number) | .id // empty")
           [ -n "$run" ] || { echo "no successful CI run on main for $commit"; exit 1; }
           for platform in $(python3 -c "import json; print(' '.join(p for p in json.load(open('pins.json'))['platforms'] if not p.startswith('_')))"); do

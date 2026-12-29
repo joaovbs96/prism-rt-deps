@@ -42,7 +42,7 @@ it. A project that uses the stack then moves its submodule to the tag. Both halv
 6. After merge, CI on `main` builds and tests the commit again and attests its archives. A release needs a
    green run of CI on `main` for the exact commit whose artifacts have not expired (14 days); run CI on
    `main` by hand otherwise. Running it with the cache switched off checks that everything still builds
-   from scratch (the monthly run does the same).
+   from scratch.
 7. **Tag and release.** A maintainer listed in `.github/TAGGERS` signs and pushes the tag on that commit:
    `git tag -s stack-<N> <commit> -m "stack-<N>"` then `git push origin stack-<N>`. The tag name must be
    `stack-` plus `pins.json`'s `stack`. The release workflow checks the tag (annotated, signature
