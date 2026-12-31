@@ -468,17 +468,17 @@
       },
       {
         "name": "openjph",
-        "version": "0.32.0",
+        "version": "0.33.0",
         "repository": "aous72/OpenJPH",
-        "ref": "0.32.0",
-        "sha512": "4207570b05deef8e46ca6d8b2dba0d5fd4a02e3bed8ddcc5d950b4404368505d918a6047c716143a56cd38e8e778f62c046b6472d7ff8bc0a71a2ab694bfdd07"
+        "ref": "0.33.0",
+        "sha512": "32cae0a395bc07d0a7b9e74026bac88c28475bb8cb7909eaeb19d6f762e4e0bb8b8abd813f7fc9e991101265e1161d6f7f608e716288d3a4d64a937067254161"
       },
       {
         "name": "openexr",
-        "version": "3.5.2",
+        "version": "3.5.5",
         "repository": "AcademySoftwareFoundation/openexr",
-        "ref": "v3.5.2",
-        "sha512": "4dba9cfb65a6bb98c10d9019b3b1e007c6ad751c8faac3df5e8b08e02c8a0ba6355fe35c25d0b175a91a7bdeb125d138cc87ab621f21cbf4050aad9b5391feab"
+        "ref": "v3.5.5",
+        "sha512": "df3f2bae270fbedc4fd1d09d06f24129c063d1d67362a64abd8dec8f78ee443fd06316c9c383a2114a312d427a6d9d3e54e05aae9582c6413dffb23d72f4d4ea"
       },
       {
         "name": "libjpeg-turbo",
@@ -568,10 +568,10 @@
       },
       {
         "name": "openimageio",
-        "version": "3.1.14.0",
+        "version": "3.1.20.0",
         "repository": "AcademySoftwareFoundation/OpenImageIO",
-        "ref": "v3.1.14.0",
-        "sha512": "dd5cb30edf8d6c2d61260cc2d91a7a29bbad11b18f83af93527f9308bff0e24b218584635fdad6a154a2c32f0c8c12a458a86261c76c36d9aa41106af8533a39"
+        "ref": "v3.1.20.0",
+        "sha512": "c138b75e7d42444b05980bee718bfa5729173b907761ecea2d81222647f4050a4018d9186d0aa7826360091d06047a2ecdd6bb84bd4d7cb9ffc8d73f8db69917"
       }
     ]
   },
